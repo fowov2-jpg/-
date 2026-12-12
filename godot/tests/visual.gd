@@ -5,7 +5,12 @@ func _initialize():
 	call_deferred("run")
 func capture(name: String):
 	await process_frame
+	await process_frame
 	await RenderingServer.frame_post_draw
+	if game.root.get_global_rect().end.y>root.size.y+2 or game.root.get_global_rect().end.x>root.size.x+2:
+		push_error("Root layout overflow: "+name+" "+str(game.root.get_global_rect())+" viewport "+str(root.size))
+		quit(1)
+		return
 	var im = root.get_texture().get_image()
 	var result = im.save_png(out_dir+"/"+name+".png")
 	if result!=OK:

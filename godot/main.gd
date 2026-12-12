@@ -78,6 +78,12 @@ func label(text: String, font_size=14, color: Color=WHITE) -> Label:
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
+# Inline labels must contribute their natural minimum width in HBoxContainer.
+func inline_label(text: String, font_size=14, color: Color=WHITE) -> Label:
+	var l=label(text,font_size,color)
+	l.autowrap_mode=TextServer.AUTOWRAP_OFF
+	return l
+
 func button(text: String, cb: Callable, primary=false, height=44) -> Button:
 	var b = Button.new()
 	b.text = text
@@ -224,8 +230,9 @@ func menu():
 	var brand=row(12)
 	brand.add_child(icon("home",42))
 	var brand_text=column(1)
-	brand_text.add_child(label("УПРАВДОМ",34))
-	brand_text.add_child(label("ДИСПЕТЧЕРСКАЯ  •  УК «УЮТ»",11,GREEN))
+	fill(brand_text)
+	brand_text.add_child(inline_label("УПРАВДОМ",32))
+	brand_text.add_child(inline_label("ДИСПЕТЧЕРСКАЯ  •  УК «УЮТ»",11,GREEN))
 	brand.add_child(brand_text)
 	root.add_child(brand)
 	stretch(root)
@@ -291,7 +298,7 @@ func district():
 	tools.add_child(note)
 	tools.add_child(flat_button("−",func():city.change_zoom(0.8,city.size/2)))
 	tools.add_child(flat_button("+",func():city.change_zoom(1.25,city.size/2)))
-	tools.add_child(flat_button("⌖",func():city.fit_area()))
+	tools.add_child(flat_button("Ц",func():city.fit_area()))
 	root.add_child(tools)
 	var p=panel(root,Color("#162a36"),Color("#365b50"))
 	var metrics=row(10)
@@ -359,7 +366,7 @@ func prep():
 	c.add_child(label("Бюджет компании",11,MUTED))
 	c.add_child(label(money(sim.state.money),23,GREEN))
 	stats.add_child(c)
-	stats.add_child(label("3 БРИГАДЫ\n6 СОТРУДНИКОВ",12,MUTED))
+	stats.add_child(inline_label("3 БРИГАДЫ\n6 СОТРУДНИКОВ",12,MUTED))
 	root.add_child(stats)
 	var tabs=row(5)
 	var names=["Экипажи","Персонал","Материалы"]
@@ -404,7 +411,7 @@ func crew_card(list: Container, cr: Dictionary):
 	var title=label("Б"+str(int(cr.id)+1)+"   "+ROLE_SHORT[id],17,COLORS[id])
 	fill(title)
 	h.add_child(title)
-	h.add_child(label("Готова",12,GREEN))
+	h.add_child(inline_label("Готова",12,GREEN))
 	card.add_child(h)
 	var body=row(10)
 	var pic=image(art(int(cr.vehicle)),72,104)
@@ -499,8 +506,9 @@ func dispatch_screen():
 	left.add_child(clock)
 	h.add_child(left)
 	var right=column(0)
-	right.add_child(label("БЮДЖЕТ",10,MUTED))
-	budget=label("",16)
+	right.custom_minimum_size.x=125
+	right.add_child(inline_label("БЮДЖЕТ",10,MUTED))
+	budget=inline_label("",16)
 	right.add_child(budget)
 	h.add_child(right)
 	h.add_child(flat_button("≡",save_exit,42))
@@ -536,7 +544,7 @@ func dispatch_screen():
 	map_tools.offset_top=8
 	map_tools.add_child(flat_button("+",func():city.change_zoom(1.25,city.size/2)))
 	map_tools.add_child(flat_button("−",func():city.change_zoom(0.8,city.size/2)))
-	map_tools.add_child(flat_button("⌖",func():city.fit_dispatch()))
+	map_tools.add_child(flat_button("Ц",func():city.fit_dispatch()))
 	map_holder.add_child(map_tools)
 	var bottom=MarginContainer.new()
 	bottom.add_theme_constant_override("margin_left",8)
@@ -548,7 +556,7 @@ func dispatch_screen():
 	var available=label("ЭКИПАЖИ",10,MUTED)
 	fill(available)
 	rh.add_child(available)
-	rh.add_child(label("Нажмите машину, затем аварию",10,MUTED))
+	rh.add_child(inline_label("Машина → заявка",11,MUTED))
 	stack.add_child(rh)
 	rack=row(5)
 	rack_buttons=[]

@@ -39,6 +39,7 @@ func fit_points(points: PackedVector2Array, padding: float):
 	center=bounds.get_center()
 	var available=Vector2(maxf(size.x,330),maxf(size.y,330))-Vector2(padding,padding)
 	zoom=clampf(minf(available.x/maxf(100,bounds.size.x),available.y/maxf(100,bounds.size.y)),0.035,0.9)
+	zoom=maxf(zoom,maxf(size.x/sim.catalog.width,size.y/sim.catalog.height))
 	clamp_camera()
 	queue_redraw()
 func fit_area():
@@ -66,8 +67,10 @@ func change_zoom(f: float,anchor: Vector2):
 	clamp_camera()
 	queue_redraw()
 func clamp_camera():
-	center.x = clampf(center.x,0,sim.catalog.width)
-	center.y = clampf(center.y,0,sim.catalog.height)
+	var world=Vector2(sim.catalog.width,sim.catalog.height)
+	var half=size/(2.0*zoom)
+	center.x=world.x/2 if half.x*2>=world.x else clampf(center.x,half.x,world.x-half.x)
+	center.y=world.y/2 if half.y*2>=world.y else clampf(center.y,half.y,world.y-half.y)
 func path_pose(path: Array,t: float) -> Dictionary:
 	var length = 0.0
 	for i in range(1,path.size()):
