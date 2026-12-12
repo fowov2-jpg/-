@@ -142,7 +142,9 @@ func tick():
 		state.money -= catalog.expenses
 		if not state.results.is_empty() and state.calls.is_empty() and state.results.all(func(r): return r.success):
 			state.points += 8
-		# Territory achievement rewards for the complete v9 campaign are not ported yet.
+		if not state.results.is_empty() and state.calls.is_empty() and state.results.all(func(r): return r.success and not r.late):
+			state.money += catalog.reliable_reward.cash
+			state.points += catalog.reliable_reward.points
 		state.phase = "report"
 func save_game() -> bool:
 	var file = FileAccess.open(SAVE_PATH+".tmp",FileAccess.WRITE)

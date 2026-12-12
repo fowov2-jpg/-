@@ -231,6 +231,8 @@ func refresh():
 		call_detail.text=c.address+" • "+status[c.status]+"\n"+sim.catalog.roles[int(c.service)]+" · норматив "+str(maxi(0,int(c.due-sim.state.minute)))+" мин"
 		if c.status!="new":
 			call_detail.text+=" · осталось "+str(int(c.remaining))+" мин"
+		else:
+			call_detail.text+="\nПриоритет "+str(int(c.priority))+"/3 · материалы "+str(int(c.quantity))+" компл. · ETA "+str(int(c.travel+(c.rush if minute<90 or minute>390 else 0)))+" мин"
 		var reason: String=sim.reason(selected)
 		action.disabled=reason!=""
 		action.text="Назначить Б"+str(selected+1) if reason=="" else reason
@@ -250,12 +252,18 @@ func _process(delta):
 	elapsed+=delta*speed
 	while elapsed>=1.0:
 		elapsed-=1.0
+		var previous_cursor = sim.state.cursor
 		sim.tick()
+		if sim.state.cursor>previous_cursor:
+			playing=false
+			sim.save_game()
 		if sim.state.phase=="report":
 			sim.save_game()
 			report()
 			return
 		refresh()
+		if not playing:
+			break
 	if city!=null:
 		city.fraction=elapsed
 		city.queue_redraw()

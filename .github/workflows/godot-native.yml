@@ -46,12 +46,34 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error' godot-smoke.log; then exit 1; fi
           godot --headless --path godot --quit-after 10 2>&1 | tee godot-boot.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-boot.log; then exit 1; fi
+      - name: Capture actual native scenes
+        run: |
+          set -o pipefail
+          mkdir -p native-screens
+          GODOT_SCREEN_DIR="$PWD/native-screens" xvfb-run -a godot --path godot --rendering-method gl_compatibility --resolution 412x892 --script res://tests/visual.gd 2>&1 | tee godot-visual.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-visual.log; then exit 1; fi
+          test -s native-screens/04-dispatch.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upravdom-godot-native-screens
+          path: native-screens/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upravdom-godot-native-source
+          path: |
+            godot/
+            !godot/.godot/
+          if-no-files-found: error
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          log-accepted-android-sdk-licenses: false
       - name: Android SDK and debug signing
         run: |
           set -euxo pipefail
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           mkdir -p ~/.android ~/.config/godot
-          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000; fi
           printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME/.android/debug.keystore" > ~/.config/godot/editor_settings-4.5.tres
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"

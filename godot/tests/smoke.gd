@@ -24,6 +24,22 @@ func _initialize():
 		push_error("Material stock diverged from reference")
 		quit(1)
 		return
-	print("NATIVE SMOKE: three repairs, specialization and material totals")
-	print("Native balance: ",sim.state.money,"; reference: ",catalog.reference.money," (achievement parity not implemented)")
+	if sim.state.money!=catalog.reference.money or sim.state.points!=catalog.reference.points:
+		push_error("Balance or career points diverged from reference")
+		quit(1)
+		return
+	for i in range(3):
+		if sim.state.vehicles[i].fuel!=catalog.reference.vehicles[i].fuel or sim.state.vehicles[i].condition!=catalog.reference.vehicles[i].condition:
+			push_error("Fleet state diverged from reference")
+			quit(1)
+			return
+	var trust=0.0
+	for h in sim.state.houses:
+		trust+=h.trust
+	if roundi(trust/sim.state.houses.size())!=catalog.reference.trust:
+		push_error("Trust diverged from reference")
+		quit(1)
+		return
+	print("NATIVE SMOKE: three repairs, specialization, stock, fuel, condition, trust, money and points match reference")
+	print("Native balance: ",sim.state.money,"; reference: ",catalog.reference.money)
 	quit(0)
