@@ -76,7 +76,7 @@ export function render(canvas,s,view,{selected=null,selectedCrew=null,labels=tru
  view.scale=Math.max(.004,Math.min(1.5,view.scale));view.x=Math.max(-TW,Math.min(DW*5+TW,view.x));view.y=Math.max(-TH,Math.min(DH*4+TH,view.y));
  if(view.scale>.05){const halfW=w/(2*view.scale),halfH=h/(2*view.scale);view.x=Math.max(halfW,Math.min(DW*5-halfW,view.x));view.y=Math.max(halfH,Math.min(DH*4-halfH,view.y));}
  const project=p=>screenPoint(view,w,h,p),visible=(x,y,width,height)=>x+width>=0&&y+height>=0&&x<=w&&y<=h;
- let tileCount=0;const trafficTiles=[],clock=(s.clock??0)+progress,rigs=[],fleetPoses=[];
+ let tileCount=0;const trafficTiles=[],clock=(s.clock??0)+progress,rigs=[],fleetPoses=[],fleetArtwork=[];
  // The city is static between camera changes; moving units and calls remain separate.
  const sceneKey=[s.seed,s.region,s.done.length,s.operations?.houses.length??0,view.x,view.y,view.scale,w,h,dpr,...images.map(im=>im.naturalWidth)].join(':');
  const previous=sceneCache.get(canvas);
@@ -152,7 +152,7 @@ export function render(canvas,s,view,{selected=null,selectedCrew=null,labels=tru
    view.hits.unshift({kind:'call',id:item.call.mission,x:x-22,y:y-22,w:44,h:44});
   }
   canvas.dataset.edgeCalls=String(edgeCalls.length);
-  const cards=[],fleetArtwork=[];
+  const cards=[];
   for(const cr of s.crews){const pair=s.operations?assignmentFor(s,cr.id):null,c=s.operations?(pair?{...pair.assignment,mission:pair.call.mission,home:pair.call.home}:null):s.calls.find(c=>c.crew===cr.id),v=s.vehicles.find(v=>v.id===cr.vehicle),sprite=FLEET_ART[v.model],model=VEHICLE_MODELS.find(m=>m.id===v.model),pose=cr.status==='returning'&&cr.returnTrip?drivingPose(cr.returnTrip.path,(cr.returnTrip.total-cr.returnTrip.remaining+(motion?progress:0))/cr.returnTrip.total):c?.status==='travel'?drivingPose(c.path,(c.total-c.remaining+(motion?progress:0))/c.total):{point:cr.point,angle:cr.angle??-Math.PI/2},p=project(crewDisplayPoint(s,cr,c,pose,motion?progress:0));
    if(cr.status==='returning'&&cr.id===selectedCrew&&cr.returnTrip){
     ctx.beginPath();cr.returnTrip.path.forEach((pt,i)=>{const q=project(pt);i?ctx.lineTo(...q):ctx.moveTo(...q);});
