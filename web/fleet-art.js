@@ -133,12 +133,17 @@ export const FLEET_ART={
  // Original pre-Blender atlas: rows are model IDs, columns face SE, SW, NW, NE.
 export const CLASSIC_FLEET_IMAGE='./assets/fleet-atlas.webp';
 export const CLASSIC_FLEET_SIZE=[1536,1024];
-const classicRows={van:0,express:1,truck:2};
+// Measured alpha bounds of all 12 original poses. The painted cells are not
+// evenly spaced: a uniform 4x3 grid crops bumpers and leaks nearby sprites.
+const classicRects={
+ van:[[40,45,351,302],[420,41,336,303],[772,46,330,288],[1173,57,343,285]],
+ express:[[48,370,322,300],[437,369,316,298],[789,394,307,262],[1185,386,322,275]],
+ truck:[[23,671,365,303],[416,670,350,304],[781,683,342,284],[1163,694,350,281]]
+};
 export function classicVehicleArt(id,angle=Math.PI/4){
  const sprite=FLEET_ART[id];
  if(sprite)return {src:FLEET_IMAGE,size:FLEET_SIZE,rect:sprite.rect,kind:'topdown',rotation:angle+Math.PI/2};
- if(!Object.hasOwn(classicRows,id))return null;
+ if(!Object.hasOwn(classicRects,id))return null;
  const turn=Math.round((angle-Math.PI/4)/(Math.PI/2)),col=(turn%4+4)%4;
- const [iw,ih]=CLASSIC_FLEET_SIZE,w=iw/4,h=ih/3;
- return {src:CLASSIC_FLEET_IMAGE,size:CLASSIC_FLEET_SIZE,rect:[col*w,classicRows[id]*h,w,h],kind:'oblique',rotation:angle-(Math.PI/4+turn*Math.PI/2)};
+ return {src:CLASSIC_FLEET_IMAGE,size:CLASSIC_FLEET_SIZE,rect:classicRects[id][col],kind:'oblique',rotation:angle-(Math.PI/4+turn*Math.PI/2)};
 }
