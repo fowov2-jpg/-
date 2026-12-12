@@ -301,8 +301,18 @@ func unit_layout() -> Array:
 		unit.caption_displaced=caption.get_center().distance_to(preferred)>1.0
 		caption_occupied.append(caption)
 	return list
-func draw_caption_leader(unit: Dictionary):
-	if unit.chip or not unit.caption_displaced:
+func draw_unit_leader(unit: Dictionary):
+	if unit.chip:
+		var point: Vector2=unit.anchor
+		var target: Vector2=unit.rect.get_center()
+		if target.distance_to(point)>5:
+			var color=COLORS[int(unit.crew.service)]
+			draw_line(point,target,Color("#152a32"),4,true)
+			draw_line(point,target,color,1.6,true)
+			draw_circle(point,4,Color("#142b34"))
+			draw_circle(point,2.5,color)
+		return
+	if not unit.caption_displaced:
 		return
 	var box: Rect2=unit.caption_rect
 	var point: Vector2=unit.anchor
@@ -328,12 +338,6 @@ func draw_unit(unit: Dictionary):
 	var code="Б"+str(id+1)
 	var status_color=Color("#8bd5b0") if cr.status=="idle" else (Color("#efbc70") if cr.status in ["inspection","repair"] else color)
 	if unit.chip:
-		var center_pos=rect.get_center()
-		if center_pos.distance_to(p)>5:
-			draw_line(p,center_pos,Color("#152a32"),4,true)
-			draw_line(p,center_pos,color,1.6,true)
-			draw_circle(p,4,Color("#142b34"))
-			draw_circle(p,2.5,color)
 		rounded_box(Rect2(rect.position+Vector2(0,3),rect.size),Color(0,0,0,0.24),Color.TRANSPARENT,9)
 		rounded_box(rect,Color("#20463c") if active else Color("#142a36"),Color("#9be6ba") if active else Color("#577177"),9)
 		var h=33.0
@@ -414,10 +418,13 @@ func _draw():
 			route_line(cached_curve(c.out).points,color,true)
 		elif c.status=="travel":
 			route_line(Motion.tail(cached_curve(c.out),1.0-(c.remaining-fraction)/maxf(1.0,c.total)),color)
-		marker(project(vec(c.point)),c,eligible)
 	var units=unit_layout()
 	for unit in units:
-		draw_caption_leader(unit)
+		draw_unit_leader(unit)
+	# Every connector stays behind all symbols, including symbols drawn earlier
+	# in crew order. A displaced B3 must not paint over B2's body or label.
+	for c in sim.state.calls:
+		marker(project(vec(c.point)),c,selected>=0 and sim.reason(selected)=="")
 	for unit in units:
 		draw_unit(unit)
 	for call in sim.state.calls:
