@@ -78,6 +78,7 @@ func _initialize():
 	check(roundtrip(sim,data),"Save while en route lost state")
 	var loaded=Shift.new(data)
 	check(loaded.restore(SAVE),"Save restore failed")
+	var saw_inspection=false
 	var saw_repair=false
 	var saw_return=false
 	while sim.state.minute<480:
@@ -92,13 +93,16 @@ func _initialize():
 					if not equal_value(sim.state[key],loaded.state.get(key)):
 						print("Replay difference in ",key,": ",JSON.stringify(sim.state[key])," / ",JSON.stringify(loaded.state.get(key)))
 				failures.append("Replay diverged at minute "+str(sim.state.minute))
+		if not saw_inspection and not sim.state.calls.is_empty() and sim.state.calls[0].status=="inspection":
+			saw_inspection=true
+			check(roundtrip(sim,data),"Save during inspection lost state")
 		if not saw_repair and not sim.state.calls.is_empty() and sim.state.calls[0].status=="repair":
 			saw_repair=true
 			check(roundtrip(sim,data),"Save during repair lost state")
 		if not saw_return and sim.state.crews.any(func(cr):return cr.status=="returning"):
 			saw_return=true
 			check(roundtrip(sim,data),"Save on return trip lost state")
-	check(saw_repair and saw_return,"Missing repair or return phase")
+	check(saw_inspection and saw_repair and saw_return,"Missing inspection, repair or return phase")
 	check(sim.state.money==data.reference.money and sim.state.points==data.reference.points,"Corrected v9 reference balance mismatch")
 	check(sim.state.results.size()==3 and sim.state.results.all(func(r):return r.success and not r.late),"First shift did not complete")
 	var prior=JSON.stringify(loaded.state)
@@ -113,5 +117,5 @@ func _initialize():
 			push_error(error)
 		quit(1)
 		return
-	print("NATIVE PARITY: road geometry, 480-minute deterministic replay, en-route/repair/return saves, rejected input and invalid save rejection")
+	print("NATIVE PARITY: road geometry, 480-minute deterministic replay, en-route/inspection/repair/return saves, rejected input and invalid save rejection")
 	quit(0)

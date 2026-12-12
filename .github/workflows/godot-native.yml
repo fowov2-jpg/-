@@ -5,6 +5,7 @@ on:
       - feature/godot-native-2026-12-12
       - feature/godot-dispatch-rebuild-2026-12-12
       - feature/godot-visual-polish-2026-12-12
+      - feature/godot-dev5-dispatch-quality-2026-12-12
   workflow_dispatch:
 permissions:
   contents: read
@@ -49,10 +50,13 @@ jobs:
           grep -q 'NATIVE SMOKE' godot-smoke.log
           godot --headless --path godot --script res://tests/parity.gd 2>&1 | tee godot-parity.log
           grep -q 'NATIVE PARITY' godot-parity.log
+          godot --headless --path godot --script res://tests/inspection.gd 2>&1 | tee godot-inspection.log
+          grep -q 'NATIVE INSPECTION' godot-inspection.log
           godot --headless --path godot --script res://tests/motion.gd 2>&1 | tee godot-motion.log
           grep -q 'NATIVE MOTION' godot-motion.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-motion.log; then exit 1; fi
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-parity.log; then exit 1; fi
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-inspection.log; then exit 1; fi
           if grep -E 'SCRIPT ERROR|Parse Error' godot-smoke.log; then exit 1; fi
           godot --headless --path godot --quit-after 10 2>&1 | tee godot-boot.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-boot.log; then exit 1; fi
@@ -80,21 +84,28 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: upravdom-godot-native-source
+          include-hidden-files: true
           path: |
             godot/
             !godot/.godot/
+            tools/native-android-smoke.sh
+            docs/GODOT_DEV5.md
+            .github/workflows/godot-native.yml
           if-no-files-found: error
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
-      - name: Android SDK and debug signing
+      - name: Android SDK and ephemeral debug signing
         run: |
           set -euxo pipefail
           mkdir -p ~/.android ~/.config/godot
-          if [ ! -f "$HOME/.android/debug.keystore" ]; then keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000; fi
-          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME/.android/debug.keystore" > ~/.config/godot/editor_settings-4.5.tres
-          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          # Per-run debug key stays in the runner's temporary directory.
+          # No private signing material is committed or included in artifacts.
+          test_keystore="$RUNNER_TEMP/upravdom-native-debug.keystore"
+          keytool -genkeypair -keystore "$test_keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\n' "$JAVA_HOME" "$ANDROID_HOME" "$test_keystore" > ~/.config/godot/editor_settings-4.5.tres
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$test_keystore" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
       - name: Export separate native test APK
@@ -103,7 +114,22 @@ jobs:
           mkdir -p build
           godot --headless --path godot --export-debug Android "$PWD/build/Upravdom-Godot-Test.apk" 2>&1 | tee godot-export.log
           test -s build/Upravdom-Godot-Test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/Upravdom-Godot-Test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs build/Upravdom-Godot-Test.apk | tee build/SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Upravdom-Godot-Test.apk > build/APK-METADATA.txt
+          grep -F "package: name='ru.uyut.upravdom.godotpreview' versionCode='10005' versionName='1.0-native-dev.5'" build/APK-METADATA.txt
+          grep -F "application-label:'Управдом'" build/APK-METADATA.txt
+          if grep -F 'android.permission.INTERNET' build/APK-METADATA.txt; then exit 1; fi
+          python3 - <<'PY'
+          import json
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile('build/Upravdom-Godot-Test.apk') as apk:
+              for resource in ['data/first_shift.json', 'assets/worksite/frames.json']:
+                  packaged = apk.read('assets/' + resource)
+                  assert packaged == Path('godot', resource).read_bytes(), resource + ' differs from source'
+                  assert json.loads(packaged), resource + ' is empty'
+                  print('APK JSON verified:', resource)
+          PY
           sha256sum build/Upravdom-Godot-Test.apk > build/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -117,4 +143,41 @@ jobs:
           path: |
             godot-*.log
             godot/data/first_shift.json
+          if-no-files-found: warn
+  native-android-emulator:
+    needs: native
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: upravdom-godot-native-apk
+          path: build/
+      - name: Verify the exact exported APK bytes
+        run: sha256sum -c build/SHA256SUMS.txt
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native APK touch navigation and saved-shift continuation on Android 35
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -memory 2048 -noaudio -no-boot-anim -camera-back none -no-snapshot
+          script: bash tools/native-android-smoke.sh build/Upravdom-Godot-Test.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upravdom-godot-native-android-emulator
+          path: test-results/native-android/
           if-no-files-found: warn

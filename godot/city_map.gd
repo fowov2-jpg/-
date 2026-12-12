@@ -3,6 +3,7 @@ signal crew_selected(id: int)
 signal incident_selected
 var sim
 const WORLD = preload("res://world/CityWorld.tscn")
+const Worksite = preload("res://world/units/Worksite.gd")
 const Motion = preload("res://world/units/RouteMotion.gd")
 const Layout = preload("res://world/units/MarkerLayout.gd")
 var curves: Dictionary={}
@@ -25,6 +26,7 @@ var last = Vector2.ZERO
 var mouse_down = false
 var fraction = 0.0
 var overview = false
+var bottom_occlusion=0.0
 var district_points = PackedVector2Array()
 const COLORS = [Color("#61bce9"),Color("#eac477"),Color("#72cf9d")]
 var old_fleet: Texture2D
@@ -54,6 +56,7 @@ func setup_world():
 	world_view=SubViewport.new()
 	world_view.world_2d=World2D.new()
 	world_view.disable_3d=true
+	world_view.transparent_bg=true
 	world_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 	container.add_child(world_view)
 	world_scene=WORLD.instantiate()
@@ -67,6 +70,8 @@ func on_resize():
 	sync_camera(true)
 	queue_redraw()
 func minimum_zoom() -> float:
+	if overview:
+		return 0.035
 	return maxf(0.035,maxf(size.x/float(sim.catalog.width),size.y/float(sim.catalog.height)))
 func sync_camera(force=false):
 	if not is_instance_valid(world_scene):
@@ -77,30 +82,44 @@ func sync_camera(force=false):
 		camera_zoom=zoom
 		world_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 func fit_points(points: PackedVector2Array, padding: float):
-	if points.is_empty():
+	if points.is_empty() or size.x<2 or size.y<2:
 		return
 	var bounds=Rect2(points[0],Vector2.ZERO)
 	for p in points:
 		bounds=bounds.expand(p)
-	center=bounds.get_center()
-	var available=Vector2(maxf(size.x,330),maxf(size.y,330))-Vector2(padding,padding)
-	zoom=clampf(minf(available.x/maxf(100,bounds.size.x),available.y/maxf(100,bounds.size.y)),0.035,0.9)
-	zoom=maxf(zoom,minimum_zoom())
+	var usable=Rect2(0,58,size.x,maxf(140,size.y-58-bottom_occlusion)) if not overview else Rect2(Vector2.ZERO,size)
+	var available=usable.size-Vector2(padding,padding)
+	zoom=clampf(minf(available.x/maxf(100,bounds.size.x),available.y/maxf(100,bounds.size.y)),minimum_zoom(),0.85)
+	center=bounds.get_center()-(usable.get_center()-size/2)/zoom
 	clamp_camera()
 	queue_redraw()
 func fit_area():
-	fit_points(district_points,85)
+	fit_points(district_points,82)
 func fit_dispatch():
 	var points=PackedVector2Array()
 	for cr in sim.state.crews:
 		points.append(pose(cr).point)
 	for c in sim.state.calls:
 		points.append(vec(c.point))
-	for h in sim.state.houses:
-		var home=sim.catalog.homes[int(h.id)]
-		points.append(Vector2(home.x,home.y))
-	fit_points(points,115)
-	zoom=maxf(minimum_zoom(),minf(zoom,0.55))
+		if c.status in ["new","travel"]:
+			for point in c.out:
+				points.append(vec(point))
+	fit_points(points,85)
+	zoom=maxf(minimum_zoom(),minf(zoom,0.65))
+	clamp_camera()
+	queue_redraw()
+func ensure_visible(point: Vector2, padding=30.0):
+	var usable=Rect2(32,74,maxf(44,size.x-96),maxf(70,size.y-90-bottom_occlusion))
+	var projected=project(point)
+	var desired=Vector2(clampf(projected.x,usable.position.x+padding,usable.end.x-padding),clampf(projected.y,usable.position.y+padding,usable.end.y-padding))
+	center+=(projected-desired)/zoom
+	clamp_camera()
+	queue_redraw()
+func focus_unit(id: int):
+	if id<0 or id>=sim.state.crews.size():
+		return
+	zoom=0.82
+	center=pose(sim.state.crews[id]).point+Vector2(0,bottom_occlusion/(2*zoom))
 	clamp_camera()
 	queue_redraw()
 func vec(a) -> Vector2:
@@ -114,6 +133,11 @@ func change_zoom(f: float,anchor: Vector2):
 	clamp_camera()
 	queue_redraw()
 func clamp_camera():
+	if overview:
+		# District centering must not be pushed to the city edge by a tall phone.
+		center.x=clampf(center.x,0.0,float(sim.catalog.width))
+		center.y=clampf(center.y,0.0,float(sim.catalog.height))
+		return
 	var world=Vector2(sim.catalog.width,sim.catalog.height)
 	var half=size/(2.0*zoom)
 	center.x=world.x/2 if half.x*2>=world.x else clampf(center.x,half.x,world.x-half.x)
@@ -135,7 +159,7 @@ func pose(cr: Dictionary) -> Dictionary:
 		if cr.service == c.service:
 			if cr.status == "travel":
 				return path_pose(c.out,1.0-(c.remaining-fraction)/c.total)
-			if cr.status == "repair":
+			if cr.status in ["inspection","repair"]:
 				return path_pose(c.out,1.0)
 	return {"point":vec(cr.point),"angle":-PI/2}
 func rounded_box(rect: Rect2,color: Color,border: Color=Color.TRANSPARENT,radius=7):
@@ -166,8 +190,8 @@ func marker(p: Vector2,call: Dictionary,eligible: bool):
 	draw_circle(p,18,Color("#142a36"))
 	draw_arc(p,17,0,TAU,40,border,2.1,true)
 	draw_texture_rect(role_textures[service],Rect2(p-Vector2(10,10),Vector2(20,20)),false)
-	if call.status=="repair":
-		var done=clampf(1.0-(call.remaining-fraction)/maxf(1.0,call.total),0.0,1.0)
+	if call.status in ["inspection","repair"]:
+		var done=clampf(1.0-(sim.stage_remaining(call)-fraction)/maxf(1.0,sim.stage_total(call)),0.0,1.0)
 		if done>0:
 			draw_arc(p,21,-PI/2,-PI/2+TAU*done,40,Color("#8be1b1"),3.0,true)
 	elif call.status=="new":
@@ -202,7 +226,9 @@ func unit_layout() -> Array:
 	# Keep the floating time and map tools clear at normal map zoom.
 	occupied.append(Rect2(0,0,202,58))
 	occupied.append(Rect2(size.x-60,0,60,158))
-	var bounds=Rect2(6,6,maxf(60,size.x-12),maxf(50,size.y-12))
+	if bottom_occlusion>0:
+		occupied.append(Rect2(0,size.y-bottom_occlusion,size.x,bottom_occlusion))
+	var bounds=Rect2(6,6,maxf(60,size.x-12),maxf(50,size.y-12-bottom_occlusion))
 	for cr in sim.state.crews:
 		var pp=pose(cr)
 		var p=project(pp.point)
@@ -233,7 +259,7 @@ func draw_unit(unit: Dictionary):
 	var tex=vehicle_texture(unit.model)
 	var font=ThemeDB.fallback_font
 	var code="Б"+str(id+1)
-	var status_color=Color("#8bd5b0") if cr.status=="idle" else (Color("#efbc70") if cr.status=="repair" else color)
+	var status_color=Color("#8bd5b0") if cr.status=="idle" else (Color("#efbc70") if cr.status in ["inspection","repair"] else color)
 	if unit.chip:
 		var center_pos=rect.get_center()
 		if center_pos.distance_to(p)>5:
@@ -262,7 +288,7 @@ func draw_unit(unit: Dictionary):
 		draw_texture_rect_region(tex,dst,src,Color(0,0,0,.32))
 		draw_set_transform(p,heading)
 		draw_texture_rect_region(tex,dst,src)
-		if cr.status=="travel" or cr.status=="repair":
+		if cr.status in ["travel","inspection","repair"]:
 			var blink=0.45+0.55*absf(sin((sim.state.minute+fraction)*TAU))
 			draw_circle(Vector2(0,-l*.17),maxf(1.8,l*.045),Color(1.0,0.75,0.30,blink))
 		draw_set_transform(Vector2.ZERO)
@@ -325,6 +351,9 @@ func _draw():
 		marker(project(vec(c.point)),c,eligible)
 	for unit in unit_layout():
 		draw_unit(unit)
+	for call in sim.state.calls:
+		if call.status in ["inspection","repair"]:
+			Worksite.draw_site(self,sim.state.crews[int(call.service)],call)
 func tap(p: Vector2):
 	if overview:
 		return

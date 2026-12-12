@@ -64,20 +64,47 @@ func dispatch(crew_id: int) -> bool:
 	cr.status = "travel"
 	state.vehicles[int(cr.vehicle)].fuel -= c.fuel
 	return true
+
+# Inspection is part of the existing on-site duration, not extra waiting time.
+# This keeps completion times, damage and the original first-shift economy intact.
+func inspection_duration(call: Dictionary) -> int:
+	var work = maxi(0,int(call.work_minutes))
+	return mini(maxi(0,work-1),clampi(floori(work*0.15),1,3))
+
+# Presentation uses these phase-local counters. The saved total/remaining still
+# describe the complete on-site job, so old repair saves need no migration.
+func stage_total(call: Dictionary) -> int:
+	var inspection = int(call.get("inspection_minutes",0))
+	if call.status == "inspection":
+		return inspection
+	if call.status == "repair":
+		return maxi(0,int(call.total)-inspection)
+	return int(call.total)
+
+func stage_remaining(call: Dictionary) -> int:
+	if call.status == "inspection":
+		return maxi(0,int(call.remaining)-int(call.total)+int(call.get("inspection_minutes",0)))
+	return maxi(0,int(call.remaining))
+
 func complete(c: Dictionary, success: bool):
 	var service: int = int(c.service)
 	var cr: Dictionary = state.crews[service]
 	var late: bool = state.minute > c.due
 	var damage: int = roundi(c.damage * 380.0)
-	state.money += (c.reward if success else 0) - damage
+	var reward = c.reward if success else 0
+	var net = reward-damage
+	var trust_delta = 0.0
+	state.money += net
 	for house in state.houses:
 		if house.id == c.home:
 			house[c.system] = clampf(house[c.system]+(9 if success else -12)-roundi(c.damage/6.0),0,100)
 			var delta: int = ((-2 if late else 2)-floori(c.damage/12.0)) if success else -9
+			var previous_trust = float(house.trust)
 			house.trust = clampf(house.trust+delta,0,100)
+			trust_delta += float(house.trust)-previous_trust
 	if success:
 		state.points += 3 if late else 4+2*c.priority
-	state.results.append({"id":c.id,"title":c.title,"success":success,"late":late,"damage":damage})
+	state.results.append({"id":c.id,"title":c.title,"success":success,"late":late,"damage":damage,"reward":reward,"net":net,"completed_minute":state.minute,"trust_delta":trust_delta})
 	if cr.status != "idle":
 		var path: Array = c.back
 		# The partial first-shift port only supports normal return from an arrived job.
@@ -126,15 +153,20 @@ func tick():
 		if c.status == "travel":
 			c.remaining -= 1
 			if c.remaining <= 0:
-				c.status = "repair"
-				state.crews[int(c.service)].status = "repair"
+				c["inspection_minutes"] = inspection_duration(c)
+				c.status = "inspection" if c.inspection_minutes>0 else "repair"
+				state.crews[int(c.service)].status = c.status
 				c.total = c.work_minutes
 				c.remaining = c.total
+				# Reserve the job's materials once, on arrival, as in previous saves.
 				state.stock[int(c.service)] -= c.quantity
-		elif c.status == "repair":
+		elif c.status == "inspection" or c.status == "repair":
 			c.remaining -= 1
 			if c.remaining <= 0:
 				complete(c,true)
+			elif c.status == "inspection" and stage_remaining(c)<=0:
+				c.status = "repair"
+				state.crews[int(c.service)].status = "repair"
 		if not state.calls.is_empty() and (state.minute > c.due+150 or c.damage >= 100):
 			complete(c,false)
 	admit()

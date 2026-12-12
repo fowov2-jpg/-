@@ -68,6 +68,8 @@ func open_screen(scene: PackedScene, method: String, name: String):
 	if name=="prep":
 		view.prep_tab=prep_tab
 	view.call(method)
+	if OS.is_debug_build() and OS.has_feature("android"):
+		debug_buttons_after_layout(view)
 
 func menu():
 	open_screen(MENU,"menu","menu")
@@ -116,3 +118,24 @@ func _notification(what):
 		if screen_name=="dispatch" and is_instance_valid(view):
 			view.set_speed(0)
 		sim.save_game()
+
+# Debug APK automation reads observed control rectangles; no guessed tap points.
+# This emits layout metadata only and has no release or gameplay behavior.
+func debug_buttons_after_layout(target: Control):
+	for frame in range(3):
+		await get_tree().process_frame
+	if not is_instance_valid(target) or target!=view:
+		return
+	var buttons=[]
+	collect_debug_buttons(target,buttons)
+	print("UPRAVDOM_UI=",JSON.stringify({"screen":screen_name,"buttons":buttons}))
+
+func collect_debug_buttons(node: Node,buttons: Array):
+	if node is Button and node.is_visible_in_tree() and not node.disabled:
+		var rect: Rect2=node.get_global_rect()
+		var transform=get_viewport().get_screen_transform()
+		var origin: Vector2=transform*rect.position
+		var end: Vector2=transform*rect.end
+		buttons.append({"text":node.text,"x":origin.x,"y":origin.y,"w":end.x-origin.x,"h":end.y-origin.y})
+	for child in node.get_children():
+		collect_debug_buttons(child,buttons)

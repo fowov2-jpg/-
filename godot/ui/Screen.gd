@@ -10,7 +10,7 @@ const WHITE = Color("#e8f0f3")
 const GOLD = Color("#efc374")
 const COLORS = [Color("#61bce9"),Color("#eac477"),Color("#72cf9d")]
 const ROLE_SHORT = ["Сантехника","Электрика","Ремонт"]
-const STATUS = {"idle":"Готова","travel":"В пути","repair":"Работы","returning":"На базу"}
+const STATUS = {"idle":"Готова","travel":"В пути","inspection":"Осмотр","repair":"Работы","returning":"На базу"}
 var sim
 var app
 var root: VBoxContainer

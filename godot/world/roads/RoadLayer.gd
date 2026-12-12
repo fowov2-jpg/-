@@ -23,22 +23,22 @@ func _draw():
 	for x in xs:
 		var p=Vector2(x,0)
 		var q=Vector2(x,catalog.height)
-		draw_line(p,q,Color("#607675"),52)
-		draw_line(p,q,Color("#30464f"),46)
+		draw_line(p,q,Color("#7b8581"),52)
+		draw_line(p,q,Color("#3b484c"),46)
 		if detailed:
-			draw_dashed_line(p,q,Color("#809597"),2.0,16.0,true)
+			draw_dashed_line(p,q,Color("#a1ada9"),2.0,16.0,true)
 	for y in ys:
 		var p=Vector2(0,y)
 		var q=Vector2(catalog.width,y)
-		draw_line(p,q,Color("#607675"),52)
-		draw_line(p,q,Color("#30464f"),46)
+		draw_line(p,q,Color("#7b8581"),52)
+		draw_line(p,q,Color("#3b484c"),46)
 		if detailed:
-			draw_dashed_line(p,q,Color("#809597"),2.0,16.0,true)
+			draw_dashed_line(p,q,Color("#a1ada9"),2.0,16.0,true)
 	if detailed:
 		for x in xs:
 			for y in ys:
 				var p=Vector2(x,y)
-				draw_rect(Rect2(p-Vector2(23,23),Vector2(46,46)),Color("#30464f"))
+				draw_rect(Rect2(p-Vector2(23,23),Vector2(46,46)),Color("#3b484c"))
 				for k in range(-16,17,5):
 					for side in [-1,1]:
 						draw_rect(Rect2(p+Vector2(k,side*29),Vector2(3,8)),Color("#a5b8b5"))

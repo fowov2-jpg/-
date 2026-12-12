@@ -31,7 +31,7 @@ func add_block(kind: int,origin: Vector2,source: Rect2,flip: bool):
 	var sprite=Sprite2D.new()
 	sprite.texture=t
 	sprite.material=city_material
-	sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
+	sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	sprite.centered=false
 	sprite.position=origin
 	sprite.region_enabled=true

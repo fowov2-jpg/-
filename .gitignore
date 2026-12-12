@@ -11,3 +11,7 @@ test-results/
 # Blender intermediates; editable source .blend files are versioned.
 __pycache__/
 *.blend1
+
+# Local native editor cache and generated catalog.
+godot/.godot/
+godot/data/first_shift.json
