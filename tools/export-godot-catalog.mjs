@@ -38,10 +38,24 @@ for (const area of areas) {
 }
 data.secondShift=C.schedule({...initial,day:2}).map(row=>row.kind);
 data.objectives=T.OBJECTIVES; data.weathers=WEATHER;
-data.routes=city.homes.map(home=>initial.crews.map(cr=>{
+// Godot renders one local viewport. Translate the web world's global coordinates
+// once at build time so addresses, river crossings and road stops agree.
+mkdirSync('godot/data',{recursive:true});
+for(const area of areas){
+ const local=district(112,area.id),[ox,oy]=local.origin;
+ const homes=local.homes.map(h=>({...h,x:h.x-ox,y:h.y-oy}));
+ const layouts=local.layouts.map(l=>({...l,col:l.col-ox/TW,row:l.row-oy/TH}));
+ const bridges=bridgeSites(112,local.origin).map(b=>({...b,x:b.x-ox,y:b.y-oy}));
+ area.origin=local.origin;
+ for(const g of area.groups){g.x-=ox;g.y-=oy;}
+ const routes=homes.map(home=>initial.crews.map(cr=>{
  const dest=roadStop(home),out=streetRoute(cr.point,dest),back=streetRoute(dest,cr.point);
  return {out,back,travel:Math.max(3,Math.ceil(pathLength(out)/180)),return_minutes:Math.max(3,Math.ceil(pathLength(back)/180)),fuel:fuelFor(out)+fuelFor(back)};
 }));
+
+ if(!area.id)data.routes=routes;
+ else writeFileSync('godot/data/region-'+area.id+'.json',JSON.stringify({homes,layouts,bridges,routes}));
+}
 mkdirSync('godot/data',{recursive:true});writeFileSync('godot/data/first_shift.json',JSON.stringify(data));console.log('Native catalog:',areas.length,'areas,',models.length,'vehicles,',plan.length,'first-shift incidents; JS baseline',JSON.stringify(data.reference));
 const sample=freshTerritoryCompany(112);
 start(sample);

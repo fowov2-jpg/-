@@ -471,7 +471,7 @@ func _process(delta):
 		elapsed-=1.0
 		var previous_cursor=sim.state.cursor
 		sim.tick()
-		if sim.state.cursor>previous_cursor:
+		if sim.state.cursor>previous_cursor or sim.handoff:
 			notify_call()
 			playing=false
 			elapsed=0

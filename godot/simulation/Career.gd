@@ -1,9 +1,14 @@
 extends "res://simulation/ShiftSimulation.gd"
 
 var first_plan=[]
+var original_world={}
+var loaded_region=0
+var handoff=false
 
 func _init(data:Dictionary):
 	first_plan=data.plan.duplicate(true)
+	for key in ["homes","layouts","bridges","routes"]:
+		original_world[key]=data[key]
 	super(data)
 
 func reset():
@@ -75,6 +80,8 @@ func expand(area):
 func move(region:int,district:int):
 	if not can_move() or region<0 or region>=state.areas.size() or district<0 or district>=state.areas[region].size():
 		return false
+	if not load_world(region):
+		return false
 	record().houses=state.houses
 	state.region=region
 	state.district=district
@@ -107,7 +114,23 @@ func contract():
 func model_of(v):
 	return catalog.models.filter(func(m):return m.id==v.model)[0]
 
+func load_world(region:int):
+	if region==loaded_region:
+		return true
+	var world=original_world
+	if region!=0:
+		var path="res://data/region-%d.json" % region
+		if not FileAccess.file_exists(path):
+			return false
+		world=JSON.parse_string(FileAccess.get_file_as_string(path))
+		if not world is Dictionary or not world.has_all(original_world.keys()):
+			return false
+	catalog.merge(world,true)
+	loaded_region=region
+	return true
+
 func rebuild():
+	load_world(int(state.region))
 	catalog.weather=catalog.weathers[(int(state.day)-1)%catalog.weathers.size()]
 	catalog.contracts=0
 	catalog.expenses=4500+1800*state.region+int(state.assistant)*2500
@@ -155,6 +178,11 @@ func job(kind,home,index):
 	c.travel=ceili(c.travel*catalog.weather.travel)
 	return c
 
+func save_game(path:String=SAVE_PATH) -> bool:
+	if not valid(state):
+		return false
+	return super.save_game(path)
+
 func begin():
 	rebuild()
 	return super.begin()
@@ -165,21 +193,33 @@ func focus(c):
 		state.calls.push_front(c)
 
 func admit():
-	if state.day==1:
-		super.admit()
-		return
-	if state.minute>370 or state.minute<state.next_admission or state.cursor>=catalog.plan.size() or state.calls.size()>=(3 if state.crews.size()>=6 else 2):
+	if state.minute>370 or state.minute<state.next_admission or state.cursor>=catalog.plan.size() or state.calls.size()>=(1 if state.day==1 else (3 if state.crews.size()>=6 else 2)):
 		return
 	var c=catalog.plan[int(state.cursor)].duplicate(true)
 	if state.minute<c.minute or state.calls.any(func(x):return x.home==c.home):
 		return
 	if not state.crews.any(func(cr):return cr.status=="idle" and cr.service==c.service and state.vehicles[int(cr.vehicle)].fuel>=c.fuel) or state.stock[int(c.service)]<c.quantity:
 		return
+	c.status="new"
+	c.total=0
+	c.remaining=0
+	c.damage=0.0
 	c.due=state.minute+c.deadline
 	c.created=state.minute
 	state.calls.push_front(c)
 	state.cursor+=1
-	state.next_admission=state.minute+35
+	state.next_admission=state.minute+(70 if state.day==1 else 35)
+
+func reason(id:int) -> String:
+	var problem=super.reason(id)
+	if not problem.is_empty():
+		return problem
+	var current=state.calls[0]
+	var available=state.stock[int(current.service)]
+	for c in state.calls:
+		if c.status=="travel" and c.service==current.service:
+			available-=c.quantity
+	return "" if available>=current.quantity else "Запасы уже выделены другой бригаде"
 
 func dispatch(id:int):
 	if not super.dispatch(id):
@@ -207,13 +247,16 @@ func complete(c:Dictionary,success:bool):
 		for k in ["id","due","damage","created","phone","answers"]:
 			if c.has(k):
 				next[k]=c[k]
-		state.calls[state.calls.find(c)]=next
+		state.calls.erase(c)
+		state.calls.push_front(next)
+		handoff=true
 		return
 	super.complete(c,success)
 	if success:
 		state.completed+=1
 
 func tick():
+	handoff=false
 	if state.phase!="active":
 		return
 	if state.assistant:
@@ -286,6 +329,9 @@ func valid_house(h):
 	return fields(h,["id","rate","water","structure","electric","trust"]) and _identifier(h.id) and h.id<999 and fields(h.get("prevention"),["water","structure","electric"])
 
 func valid(s):
+	for k in ["care","assistant","lost"]:
+		if not s.get(k) is bool:
+			return false
 	if not fields(s,["day","minute","money","cursor","region","district","next_admission","points","spent","earned_before","bonus","completed","streak"]) or s.get("phase") not in ["prep","active","report"]:
 		return false
 	for k in ["vehicles","employees","crews","stock","calls","houses","areas","results","history","goals","reserved"]:
@@ -293,6 +339,9 @@ func valid(s):
 			return false
 	if s.areas.size()>20 or not _identifier(s.region) or s.region>=s.areas.size() or not _identifier(s.district) or s.day<1 or s.minute<0 or s.minute>480 or not _identifier(s.cursor):
 		return false
+	for entry in s.history:
+		if not fields(entry,["day","money","trust","done","pending"]):
+			return false
 	for a in s.areas:
 		if not a is Array or a.is_empty() or a.size()>17:
 			return false
@@ -309,12 +358,18 @@ func valid(s):
 	for cr in s.crews:
 		if not valid_route([cr.get("point"),cr.get("point")]):
 			return false
+		if cr.status in ["travel","inspection","repair"]:
+			var jobs=s.calls.filter(func(c):return c is Dictionary and c.get("status")!="new" and c.get("crew",c.get("service"))==cr.id)
+			if jobs.size()!=1:
+				return false
 		if cr.status=="returning" and (not valid_route(cr.get("return_path")) or not fields(cr,["return_remaining","return_total"]) or cr.return_total<=0):
 			return false
 	for c in s.calls:
 		if not fields(c,["id","home","service","total","remaining","due","quantity","work_minutes","travel","return_minutes","fuel","rush","return_rush","damage","damage_rate","reward","priority"]) or not catalog.scenarios.has(c.get("kind")) or c.get("status") not in ["new","travel","inspection","repair"]:
 			return false
 		if not valid_route(c.get("out")) or not valid_route(c.get("back")) or not valid_route([c.get("point"),c.get("point")]) or not _identifier(c.service) or c.service>2 or _record(s.houses,c.home).is_empty():
+			return false
+		if c.get("system") not in ["water","electric","structure"] or not c.get("title") is String or not c.get("address") is String or not c.get("work_label") is String:
 			return false
 		if c.status!="new":
 			var cr=_record(s.crews,int(c.get("crew",c.service)))
@@ -352,13 +407,15 @@ func convert_web(w):
 	var shift=op.get("shift")
 	if not shift is Dictionary:
 		shift={}
+	if not numeric(shift.get("points",0)) or not territory.get("achievements") is Array:
+		return {}
 	s.earned_before=s.points-shift.get("points",0)
 	s.next_admission=shift.get("nextAdmission",0)
 	s.results=shift.get("results",[])
 	if not s.results is Array:
 		return {}
 	for r in s.results:
-		if not r is Dictionary or not catalog.scenarios.has(r.get("kind")):
+		if not fields(r,["damage"]) or not catalog.scenarios.has(r.get("kind")):
 			return {}
 		r.reward=catalog.scenarios[r.kind].reward if r.get("success") else 0
 		r.net=r.reward-r.get("damage",0)
@@ -404,7 +461,22 @@ func convert_web(w):
 			cr.return_path=trip.get("path")
 			cr.return_remaining=trip.remaining
 			cr.return_total=trip.total
+	if not _identifier(s.region) or s.region>=s.areas.size() or not load_world(s.region):
+		return {}
+	var offset=catalog.areas[int(s.region)].origin
+	for cr in s.crews:
+		if not valid_route([cr.get("point"),cr.get("point")]):
+			return {}
+		cr.point=catalog.initial.crews[int(cr.id)%3].point.duplicate()
+		if cr.has("return_path"):
+			if not valid_route(cr.return_path):
+				return {}
+			for point in cr.return_path:
+				point[0]-=offset[0]
+				point[1]-=offset[1]
 	if career.get("assistant") is Dictionary:
+		if not career.assistant.get("reservedCrews") is Array:
+			return {}
 		s.assistant=career.assistant.get("enabled",false)
 		for id in career.assistant.get("reservedCrews",[]):
 			if mappings[2].has(id):
@@ -432,6 +504,11 @@ func convert_web(w):
 				return {}
 			c.crew=mappings[2][a.crew]
 			c.out=a.get("path")
+			if not valid_route(c.out):
+				return {}
+			for point in c.out:
+				point[0]-=offset[0]
+				point[1]-=offset[1]
 			c.total=a.total
 			c.remaining=a.remaining
 			c.status=a.get("status")
@@ -443,12 +520,18 @@ func decode(raw):
 	if not parsed is Dictionary:
 		return {}
 	if parsed.get("version")==9:
+		var previous=loaded_region
 		parsed=convert_web(parsed)
+		load_world(previous)
+		if not parsed is Dictionary:
+			return {}
 	elif parsed.get("schema")==1:
-		if not parsed.get("crews") is Array or parsed.crews.size()!=3 or not parsed.get("vehicles") is Array or parsed.vehicles.size()!=3 or not _saved_roster_valid(parsed):
+		if not parsed.get("phase") in ["active","prep","report"] or not parsed.get("crews") is Array or parsed.crews.size()!=3 or not parsed.get("vehicles") is Array or parsed.vehicles.size()!=3 or not _saved_roster_valid(parsed):
 			return {}
 		parsed.merge(defaults())
 		parsed.schema=2
+		if not valid(parsed):
+			return {}
 		if parsed.phase=="report":
 			parsed.areas[0][0].shifts=1
 			parsed.areas[0][0].points=parsed.points
@@ -463,9 +546,11 @@ func restore(path:String=SAVE_PATH):
 	var parsed=decode(file.get_as_text())
 	if parsed.is_empty():
 		return false
-	if parsed.get("schema")==2 and path==SAVE_PATH and not FileAccess.file_exists(path+".original"):
+	if path==SAVE_PATH and not FileAccess.file_exists(path+".original"):
 		if DirAccess.copy_absolute(ProjectSettings.globalize_path(path),ProjectSettings.globalize_path(path+".original"))!=OK:
 			return false
+	if not load_world(parsed.region):
+		return false
 	state=parsed
 	rebuild()
 	return true

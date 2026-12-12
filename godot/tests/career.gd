@@ -20,6 +20,25 @@ func run():
 	assert(sim.state.minute==4 and sim.state.calls[0].status=="travel" and sim.state.calls[0].remaining==7)
 	assert(sim.decode('{"version":9}').is_empty())
 	assert(sim.decode('{"schema":2}').is_empty())
+	assert(sim.save_game(SAVE))
+	var snapshot=FileAccess.get_file_as_string(SAVE)
+	var bad=sim.state.duplicate(true)
+	bad.calls[0].out=[]
+	assert(sim.decode(JSON.stringify(bad)).is_empty())
+	assert(FileAccess.get_file_as_string(SAVE)==snapshot)
+	sim.reset()
+	assert(sim.begin())
+	sim.state.money=0
+	sim.state.minute=479
+	sim.tick()
+	assert(sim.state.lost and not sim.next_day())
+	sim.reset()
+	assert(sim.begin())
+	sim.state.calls[0].due=470
+	sim.state.minute=479
+	sim.tick()
+	assert(sim.next_day() and sim.state.calls.size()==1 and sim.state.calls[0].due<0)
+	assert(not sim.can_move())
 	sim.reset()
 	for i in range(1,5):
 		game.office(i)
@@ -59,12 +78,16 @@ func run():
 		if sim.state.areas[int(sim.state.region)].size()<3:
 			sim.expand(false)
 		elif sim.expand(true):
+			assert(sim.catalog.homes[0].district==sim.state.region)
+			assert(sim.catalog.homes.all(func(h):return h.x>=0 and h.x<=sim.catalog.width and h.y>=0 and h.y<=sim.catalog.height))
 			print("Area ",sim.state.areas.size()," day ",day)
 			if sim.state.areas.size()==20:
 				break
 	assert(peak>=2)
 	assert(sim.state.areas.size()==20)
-	assert(sim.move(0,0) and sim.state.houses.size()==4)
+	assert(sim.move(0,0) and sim.state.houses.size()==4 and sim.catalog.homes[0].district==0)
+	assert(sim.state.goals.has("reliable") and sim.state.goals.count("reliable")==1)
+	assert(sim.move(19,0))
 	assert(sim.save_game(SAVE) and sim.restore(SAVE))
 	print("CAREER PASSED")
 	quit()

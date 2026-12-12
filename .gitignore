@@ -16,3 +16,4 @@ __pycache__/
 godot/.godot/
 godot/data/first_shift.json
 godot/tests/web-v9.json
+godot/data/region-*.json

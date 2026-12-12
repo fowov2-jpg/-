@@ -138,7 +138,7 @@ jobs:
           import zipfile
           from pathlib import Path
           with zipfile.ZipFile('build/Upravdom-Godot-Test.apk') as apk:
-              for resource in ['data/first_shift.json', 'assets/worksite/frames.json']:
+              for resource in ['data/first_shift.json', 'assets/worksite/frames.json', *[f'data/region-{i}.json' for i in range(1,20)]]:
                   packaged = apk.read('assets/' + resource)
                   assert packaged == Path('godot', resource).read_bytes(), resource + ' differs from source'
                   assert json.loads(packaged), resource + ' is empty'
@@ -165,7 +165,18 @@ jobs:
           godot --headless --path godot --install-android-build-template --export-release Android "$PWD/build/Upravdom-career.aab" 2>&1 | tee godot-bundle.log
           test -s build/Upravdom-career.aab
           unzip -tq build/Upravdom-career.aab
-          unzip -p build/Upravdom-career.aab base/assets/data/first_shift.json | cmp - godot/data/first_shift.json
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          with ZipFile("build/Upravdom-career.aab") as bundle:
+              # Gradle can put game assets in an install-time asset pack.
+              names = bundle.namelist()
+              print("Asset modules", sorted({n.split('/')[0] for n in names}))
+              for name in ["first_shift.json", *[f"region-{i}.json" for i in range(1,20)]]:
+                  paths = [p for p in names if p.endswith("/assets/data/"+name)]
+                  assert len(paths)==1, (name, paths, [p for p in names if "first_shift" in p])
+                  assert bundle.read(paths[0]) == Path("godot/data",name).read_bytes(), name
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: upravdom-godot-unsigned-bundle

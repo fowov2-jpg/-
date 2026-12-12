@@ -327,8 +327,13 @@ func save_game(path: String=SAVE_PATH) -> bool:
 	var file = FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if file == null:
 		return false
-	file.store_string(JSON.stringify(state,"",true,true))
+	var payload=JSON.stringify(state,"",true,true)
+	file.store_string(payload)
+	file.flush()
+	var ok=file.get_error()==OK and file.get_length()==payload.to_utf8_buffer().size()
 	file.close()
+	if not ok:
+		return false
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(path+".tmp"),ProjectSettings.globalize_path(path)) == OK
 
 func _saved_roster_valid(snapshot: Dictionary) -> bool:
