@@ -89,12 +89,18 @@ func menu():
 	var cover=image("res://assets/campaign-cover.png")
 	cover.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	root.add_child(cover)
-	root.add_child(button("Новая игра",func():sim.reset();district()))
-	var resume=button("Продолжить",func():if sim.restore(): resume_game())
+	root.add_child(button("Новая игра",new_game))
+	var resume=button("Продолжить",load_game)
 	resume.disabled=not FileAccess.file_exists(Shift.SAVE_PATH)
 	root.add_child(resume)
 	root.add_child(button("Настройки",settings))
 	root.add_child(label("Нативный тест • первая смена",11))
+func new_game():
+	sim.reset()
+	district()
+func load_game():
+	if sim.restore():
+		resume_game()
 func settings():
 	clear("settings")
 	root.add_child(label("Настройки",28))
@@ -152,15 +158,25 @@ func prep():
 	var gap=Control.new()
 	gap.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	root.add_child(gap)
-	root.add_child(button("Начать смену",func():sim.begin();sim.save_game();dispatch_screen()))
+	root.add_child(button("Начать смену",start_game))
 	root.add_child(button("В меню",menu))
+func start_game():
+	sim.begin()
+	sim.save_game()
+	dispatch_screen()
+func set_speed(n: int):
+	playing=n!=0
+	speed=maxi(1,n)
+func save_exit():
+	sim.save_game()
+	menu()
 func dispatch_screen():
 	clear("dispatch")
 	clock=label("",15)
 	root.add_child(clock)
 	var controls=HBoxContainer.new()
 	for n in [0,1,2,4]:
-		var b=button("Ⅱ" if n==0 else str(n)+"×",func():playing=n!=0;speed=maxi(1,n))
+		var b=button("Ⅱ" if n==0 else str(n)+"×",set_speed.bind(n))
 		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		controls.add_child(b)
 	root.add_child(controls)
@@ -184,7 +200,7 @@ func dispatch_screen():
 	root.add_child(call_detail)
 	action=button("Назначить",send_crew)
 	root.add_child(action)
-	root.add_child(button("Сохранить и выйти",func():sim.save_game();menu()))
+	root.add_child(button("Сохранить и выйти",save_exit))
 	refresh()
 func select_crew(id: int):
 	selected=id

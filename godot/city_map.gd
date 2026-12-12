@@ -178,7 +178,7 @@ func _gui_input(event):
 				clamp_camera()
 				queue_redraw()
 		accept_event()
-	elif event is InputEventMouseButton:
+	elif event is InputEventMouseButton and event.device != InputEvent.DEVICE_ID_EMULATION:
 		if event.button_index==MOUSE_BUTTON_WHEEL_UP:
 			change_zoom(1.15,event.position)
 		elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
@@ -190,7 +190,7 @@ func _gui_input(event):
 			elif event.position.distance_to(down_at)<12:
 				tap(event.position)
 		accept_event()
-	elif event is InputEventMouseMotion and mouse_down:
+	elif event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION and mouse_down:
 		center-=event.relative/zoom
 		clamp_camera()
 		queue_redraw()

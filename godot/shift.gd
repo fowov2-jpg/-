@@ -80,11 +80,10 @@ func complete(c: Dictionary, success: bool):
 	state.results.append({"id":c.id,"title":c.title,"success":success,"late":late,"damage":damage})
 	if cr.status != "idle":
 		var path: Array = c.back
-		# A failed en-route call is not a successful arrival: preserve the last
-		# computed position and return along the existing route in reverse.
+		# The partial first-shift port only supports normal return from an arrived job.
+		# For an en-route failure, truncate the outbound path at actual progress.
 		if cr.status == "travel":
-			path = c.out.duplicate(true)
-			path.reverse()
+			path = reverse_travel(c.out,1.0-float(c.remaining)/maxf(1.0,c.total))
 		cr["return_path"] = path
 		cr["return_total"] = c.return_minutes+(c.return_rush if state.minute < 90 or state.minute > 390 else 0)
 		cr["return_remaining"] = cr.return_total
@@ -93,6 +92,24 @@ func complete(c: Dictionary, success: bool):
 		for id in cr.members:
 			state.employees[int(id)].fatigue = min(100,state.employees[int(id)].fatigue+10)
 	state.calls.clear()
+func reverse_travel(route: Array,progress: float) -> Array:
+	var distance=0.0
+	for i in range(1,route.size()):
+		distance+=Vector2(route[i][0],route[i][1]).distance_to(Vector2(route[i-1][0],route[i-1][1]))
+	var remain=distance*clampf(progress,0,1)
+	var visited: Array=[route[0]]
+	for i in range(1,route.size()):
+		var a=Vector2(route[i-1][0],route[i-1][1])
+		var b=Vector2(route[i][0],route[i][1])
+		var d=a.distance_to(b)
+		if d>0 and remain<d:
+			var p=a.lerp(b,remain/d)
+			visited.append([p.x,p.y])
+			break
+		visited.append(route[i])
+		remain-=d
+	visited.reverse()
+	return visited
 func tick():
 	if state.phase != "active":
 		return
