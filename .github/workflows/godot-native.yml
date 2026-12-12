@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/godot-native-2026-12-12
+      - feature/godot-dispatch-rebuild-2026-12-12
   workflow_dispatch:
 permissions:
   contents: read

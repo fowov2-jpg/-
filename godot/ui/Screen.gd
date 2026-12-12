@@ -1,0 +1,196 @@
+extends Control
+const Shift = preload("res://shift.gd")
+const CityMap = preload("res://city_map.gd")
+const BG = Color("#0c1722")
+const PANEL = Color("#172a39")
+const LINE = Color("#334e60")
+const GREEN = Color("#6bd6a4")
+const MUTED = Color("#9cb1bf")
+const WHITE = Color("#e8f0f3")
+const GOLD = Color("#efc374")
+const COLORS = [Color("#61bce9"),Color("#eac477"),Color("#72cf9d")]
+const ROLE_SHORT = ["Сантехника","Электрика","Ремонт"]
+const STATUS = {"idle":"Готова","travel":"В пути","repair":"Работы","returning":"На базу"}
+var sim
+var app
+var root: VBoxContainer
+var city
+var staff_atlas: Texture2D = preload("res://assets/staff-start.webp")
+var fleet_texture: Texture2D = preload("res://assets/fleet-reference.png")
+var fleet_old: Texture2D = preload("res://assets/fleet-atlas.webp")
+
+func style(color: Color, border: Color, radius=10, pad=10) -> StyleBoxFlat:
+	var b = StyleBoxFlat.new()
+	b.bg_color = color
+	b.border_color = border
+	b.set_border_width_all(1)
+	b.set_corner_radius_all(radius)
+	b.content_margin_left=pad
+	b.content_margin_right=pad
+	b.content_margin_top=pad
+	b.content_margin_bottom=pad
+	return b
+
+func label(text: String, font_size=14, color: Color=WHITE) -> Label:
+	var l = Label.new()
+	l.text = text
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size",font_size)
+	l.add_theme_color_override("font_color",color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+# Inline labels must contribute their natural minimum width in HBoxContainer.
+
+func inline_label(text: String, font_size=14, color: Color=WHITE) -> Label:
+	var l=label(text,font_size,color)
+	l.autowrap_mode=TextServer.AUTOWRAP_OFF
+	return l
+
+func button(text: String, cb: Callable, primary=false, height=44) -> Button:
+	var b = Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0,height)
+	b.pressed.connect(cb)
+	if primary:
+		b.add_theme_stylebox_override("normal",style(Color("#216449"),GREEN,9,10))
+		b.add_theme_stylebox_override("hover",style(Color("#2c815e"),GREEN,9,10))
+		b.add_theme_stylebox_override("pressed",style(Color("#164b39"),GREEN,9,10))
+	return b
+
+func flat_button(text: String, cb: Callable, width=44) -> Button:
+	var b = button(text,cb,false,44)
+	b.custom_minimum_size.x = width
+	b.add_theme_stylebox_override("normal",style(Color("#182b38"),Color("#334e60"),7,4))
+	return b
+
+func row(gap=8) -> HBoxContainer:
+	var r = HBoxContainer.new()
+	r.add_theme_constant_override("separation",gap)
+	return r
+
+func column(gap=6) -> VBoxContainer:
+	var c = VBoxContainer.new()
+	c.add_theme_constant_override("separation",gap)
+	return c
+
+func fill(c: Control):
+	c.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+
+func stretch(parent: Container):
+	var g = Control.new()
+	if parent is VBoxContainer:
+		g.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	else:
+		g.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	g.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(g)
+
+func panel(parent: Container, color: Color=PANEL, border: Color=LINE, pad=10) -> VBoxContainer:
+	var p = PanelContainer.new()
+	var sb=style(color,border,10,pad)
+	sb.shadow_color=Color(0,0,0,0.22)
+	sb.shadow_size=3
+	sb.shadow_offset=Vector2(0,2)
+	p.add_theme_stylebox_override("panel",sb)
+	parent.add_child(p)
+	var c=column(6)
+	p.add_child(c)
+	return c
+
+func image(tex: Texture2D, width=0, height=0, cover=false) -> TextureRect:
+	var p=TextureRect.new()
+	p.texture=tex
+	p.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	p.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED if cover else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	p.custom_minimum_size=Vector2(width,height)
+	p.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return p
+
+func money(n) -> String:
+	var s=str(absi(int(n)))
+	var grouped=""
+	while s.length()>3:
+		grouped=" "+s.right(3)+grouped
+		s=s.left(s.length()-3)
+	return ("−" if n<0 else "")+s+grouped+" ₽"
+
+func art(id: int) -> Texture2D:
+	var v=sim.state.vehicles[id]
+	var m=sim.catalog.models.filter(func(x):return x.id==v.model)[0]
+	var a=m.art
+	var t=AtlasTexture.new()
+	t.atlas=fleet_texture if a.kind=="topdown" else fleet_old
+	t.region=Rect2(a.rect[0],a.rect[1],a.rect[2],a.rect[3])
+	t.filter_clip=true
+	return t
+
+func portrait(id: int, w=46, h=54) -> TextureRect:
+	var t=AtlasTexture.new()
+	t.atlas=staff_atlas
+	t.region=Rect2((id%3)*64,floori(id/3.0)*76,64,76)
+	t.filter_clip=true
+	return image(t,w,h)
+
+func icon(name: String, dimension=24) -> TextureRect:
+	var t: Texture2D=load("res://assets/ui/"+name+".svg")
+	return image(t,dimension,dimension)
+
+func service_icon(service: int, dimension=24) -> TextureRect:
+	return icon(["water","power","repair"][service],dimension)
+
+func clear(_name: String):
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	city=null
+	var bg=ColorRect.new()
+	bg.color=BG
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	root=column(10)
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.offset_left=14
+	root.offset_right=-14
+	root.offset_top=14
+	root.offset_bottom=-14
+	add_child(root)
+
+func header(title: String, subtitle: String, back: Callable):
+	var h=row(10)
+	h.add_child(flat_button("‹",back))
+	var c=column(1)
+	fill(c)
+	c.add_child(label(subtitle,10,GREEN))
+	c.add_child(label(title,24))
+	h.add_child(c)
+	root.add_child(h)
+
+func meter(parent: Container, text: String, value, color: Color):
+	var c=column(3)
+	fill(c)
+	c.add_child(label(text+"  "+str(int(value))+"%",11,MUTED))
+	var b=ProgressBar.new()
+	b.max_value=100
+	b.value=float(value)
+	b.show_percentage=false
+	b.custom_minimum_size.y=5
+	b.add_theme_stylebox_override("background",style(Color("#0b1821"),Color("#0b1821"),3,0))
+	b.add_theme_stylebox_override("fill",style(color,color,3,0))
+	c.add_child(b)
+	parent.add_child(c)
+
+func scroll_content(parent: Container) -> VBoxContainer:
+	var scroll=ScrollContainer.new()
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	parent.add_child(scroll)
+	var list=column(9)
+	fill(list)
+	scroll.add_child(list)
+	return list
+
+func attach(model, controller):
+	sim=model
+	app=controller
