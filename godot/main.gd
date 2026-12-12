@@ -495,7 +495,7 @@ func dispatch_screen():
 	root.offset_left=0
 	root.offset_right=0
 	root.offset_top=0
-	root.offset_bottom=8
+	root.offset_bottom=-8
 	root.add_theme_constant_override("separation",5)
 	var top=panel(root,Color("#122332"),Color("#2a4555"),9)
 	var h=row(8)
