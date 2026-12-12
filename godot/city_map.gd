@@ -3,6 +3,13 @@ signal crew_selected(id: int)
 signal incident_selected
 var sim
 const WORLD = preload("res://world/CityWorld.tscn")
+const Motion = preload("res://world/units/RouteMotion.gd")
+const Layout = preload("res://world/units/MarkerLayout.gd")
+var curves: Dictionary={}
+var marker_styles: Dictionary={}
+var role_textures: Array[Texture2D]=[]
+var base_icon: Texture2D=preload("res://assets/ui/base.svg")
+const DETAIL_ZOOM=0.68
 var world_view: SubViewport
 var world_scene
 var camera_center=Vector2.INF
@@ -26,6 +33,8 @@ func setup(model):
 	setup_world()
 	fleet = load("res://assets/fleet-reference.png")
 	old_fleet=load("res://assets/fleet-atlas.webp")
+	for icon_name in ["water","power","repair"]:
+		role_textures.append(load("res://assets/ui/"+icon_name+".svg"))
 	for id in sim.catalog.areas[0].groups[0].ids:
 		var h=sim.catalog.homes[int(id)]
 		district_points.append(Vector2(h.x,h.y))
@@ -109,19 +118,15 @@ func clamp_camera():
 	var half=size/(2.0*zoom)
 	center.x=world.x/2 if half.x*2>=world.x else clampf(center.x,half.x,world.x-half.x)
 	center.y=world.y/2 if half.y*2>=world.y else clampf(center.y,half.y,world.y-half.y)
+func cached_curve(path: Array) -> Dictionary:
+	var key=JSON.stringify(path)
+	if not curves.has(key):
+		if curves.size()>24:
+			curves.clear()
+		curves[key]=Motion.bake(path)
+	return curves[key]
 func path_pose(path: Array,t: float) -> Dictionary:
-	var length = 0.0
-	for i in range(1,path.size()):
-		length += vec(path[i-1]).distance_to(vec(path[i]))
-	var remain = length*clampf(t,0,1)
-	for i in range(1,path.size()):
-		var a = vec(path[i-1])
-		var b = vec(path[i])
-		var d = a.distance_to(b)
-		if d > 0 and remain <= d:
-			return {"point":a.lerp(b,remain/d),"angle":(b-a).angle()}
-		remain -= d
-	return {"point":vec(path[-1]),"angle":-PI/2}
+	return Motion.pose(cached_curve(path),t)
 func pose(cr: Dictionary) -> Dictionary:
 	if cr.status == "returning":
 		return path_pose(cr.return_path,1.0-(cr.return_remaining-fraction)/cr.return_total)
@@ -133,32 +138,151 @@ func pose(cr: Dictionary) -> Dictionary:
 			if cr.status == "repair":
 				return path_pose(c.out,1.0)
 	return {"point":vec(cr.point),"angle":-PI/2}
-func marker(p: Vector2,service: int,critical: bool):
-	var color=COLORS[service]
-	draw_circle(p+Vector2(0,2),18,Color(0,0,0,.32))
-	draw_circle(p,17,Color("#142835"))
-	draw_arc(p,16,0,TAU,32,color,2.4,true)
-	if service==0:
-		draw_colored_polygon(PackedVector2Array([p+Vector2(0,-10),p+Vector2(-6,0),p+Vector2(-6,5),p+Vector2(0,8),p+Vector2(6,5),p+Vector2(6,0)]),color)
-	elif service==1:
-		draw_colored_polygon(PackedVector2Array([p+Vector2(2,-11),p+Vector2(-8,2),p+Vector2(-1,2),p+Vector2(-3,11),p+Vector2(8,-3),p+Vector2(1,-3)]),color)
-	else:
-		draw_line(p+Vector2(-7,7),p+Vector2(4,-4),color,4,true)
-		draw_arc(p+Vector2(4,-4),5,0.1,PI*1.6,16,color,3,true)
-	if critical:
-		draw_circle(p+Vector2(12,-12),4,Color("#ec7770"))
+func rounded_box(rect: Rect2,color: Color,border: Color=Color.TRANSPARENT,radius=7):
+	var key=str(color)+":"+str(border)+":"+str(radius)
+	if not marker_styles.has(key):
+		var stylebox=StyleBoxFlat.new()
+		stylebox.bg_color=color
+		stylebox.border_color=border
+		stylebox.set_border_width_all(1 if border.a>0 else 0)
+		stylebox.set_corner_radius_all(radius)
+		marker_styles[key]=stylebox
+	draw_style_box(marker_styles[key],rect)
 func caption_at(p: Vector2,text: String,color: Color):
 	var font=ThemeDB.fallback_font
-	var w=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x+10
+	var w=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+14
 	var box=Rect2(p-Vector2(w/2,10),Vector2(w,20))
-	draw_rect(box,Color("#142633e8"))
-	draw_rect(box,color,false,1)
-	draw_string(font,p+Vector2(-w/2+5,4),text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#edf3ee"))
+	rounded_box(box,Color("#122630ee"),Color.TRANSPARENT,5)
+	draw_string(font,p+Vector2(-w/2+7,4),text,HORIZONTAL_ALIGNMENT_LEFT,-1,12,color)
+func marker(p: Vector2,call: Dictionary,eligible: bool):
+	var service=int(call.service)
+	var color=COLORS[service]
+	var overdue=sim.state.minute>call.due
+	var border=Color("#ed827a") if overdue else color
+	if eligible:
+		draw_circle(p,25,Color("#78dab52c"))
+		draw_arc(p,24,0,TAU,40,Color("#a0efbe"),2.0,true)
+	draw_circle(p+Vector2(0,3),19,Color(0,0,0,.30))
+	draw_circle(p,18,Color("#142a36"))
+	draw_arc(p,17,0,TAU,40,border,2.1,true)
+	draw_texture_rect(role_textures[service],Rect2(p-Vector2(10,10),Vector2(20,20)),false)
+	if call.status=="repair":
+		var done=clampf(1.0-(call.remaining-fraction)/maxf(1.0,call.total),0.0,1.0)
+		if done>0:
+			draw_arc(p,21,-PI/2,-PI/2+TAU*done,40,Color("#8be1b1"),3.0,true)
+	elif call.status=="new":
+		var minutes=int(call.due-sim.state.minute)
+		caption_at(p+Vector2(0,-30),str(absi(minutes))+" мин"+(" !" if minutes<0 else ""),border)
+func route_line(points: PackedVector2Array,color: Color,preview=false):
+	if points.size()<2:
+		return
+	var projected=PackedVector2Array()
+	for v in points:
+		projected.append(project(v))
+	if preview:
+		for i in range(1,projected.size()):
+			draw_dashed_line(projected[i-1],projected[i],Color("#102630"),5,7,true)
+			draw_dashed_line(projected[i-1],projected[i],color,2.5,7,true)
+	else:
+		draw_polyline(projected,Color("#13242d"),6.0,true)
+		draw_polyline(projected,color,3.0,true)
+func vehicle_model(cr: Dictionary) -> Dictionary:
+	var v=sim.state.vehicles[int(cr.vehicle)]
+	for model in sim.catalog.models:
+		if model.id==v.model:
+			return model
+	return sim.catalog.models[0]
+func unit_layout() -> Array:
+	var list=[]
+	var occupied=[]
+	var screen=Rect2(Vector2.ZERO,size)
+	for c in sim.state.calls:
+		var p=project(vec(c.point))
+		occupied.append(Rect2(p-Vector2(25,44),Vector2(50,66)))
+	# Keep the floating time and map tools clear at normal map zoom.
+	occupied.append(Rect2(0,0,202,58))
+	occupied.append(Rect2(size.x-60,0,60,158))
+	var bounds=Rect2(6,6,maxf(60,size.x-12),maxf(50,size.y-12))
+	for cr in sim.state.crews:
+		var pp=pose(cr)
+		var p=project(pp.point)
+		if not screen.grow(8).has_point(p):
+			continue
+		var model=vehicle_model(cr)
+		var l=clampf(model.length*zoom,18,105)
+		var use_chip=zoom<DETAIL_ZOOM or model.art.kind!="topdown"
+		var rect=Rect2(p-Vector2(22,22),Vector2(44,44))
+		if use_chip:
+			rect=Layout.place(p,Vector2(56,44),bounds,occupied)
+			occupied.append(rect)
+		else:
+			rect=Rect2(p-Vector2(maxf(22,l/2),maxf(22,l/2)),Vector2(maxf(44,l),maxf(44,l)))
+		list.append({"crew":cr,"pose":pp,"anchor":p,"rect":rect,"model":model,"length":l,"chip":use_chip})
+	return list
+func vehicle_texture(model: Dictionary) -> Texture2D:
+	return fleet if model.art.kind=="topdown" else old_fleet
+func draw_unit(unit: Dictionary):
+	var cr: Dictionary=unit.crew
+	var id=int(cr.id)
+	var p: Vector2=unit.anchor
+	var color=COLORS[int(cr.service)]
+	var active=id==selected
+	var rect: Rect2=unit.rect
+	var a: Array=unit.model.art.rect
+	var src=Rect2(a[0],a[1],a[2],a[3])
+	var tex=vehicle_texture(unit.model)
+	var font=ThemeDB.fallback_font
+	var code="Б"+str(id+1)
+	var status_color=Color("#8bd5b0") if cr.status=="idle" else (Color("#efbc70") if cr.status=="repair" else color)
+	if unit.chip:
+		var center_pos=rect.get_center()
+		if center_pos.distance_to(p)>5:
+			draw_line(p,center_pos,Color("#152a32"),4,true)
+			draw_line(p,center_pos,color,1.6,true)
+			draw_circle(p,4,Color("#142b34"))
+			draw_circle(p,2.5,color)
+		rounded_box(Rect2(rect.position+Vector2(0,3),rect.size),Color(0,0,0,0.24),Color.TRANSPARENT,9)
+		rounded_box(rect,Color("#20463c") if active else Color("#142a36"),Color("#9be6ba") if active else Color("#577177"),9)
+		var h=33.0
+		var w=minf(22,h*src.size.x/src.size.y)
+		var display_h=w*src.size.y/src.size.x
+		draw_texture_rect_region(tex,Rect2(rect.position+Vector2(15-w/2,22-display_h/2),Vector2(w,display_h)),src)
+		draw_string(font,rect.position+Vector2(29,18),code,HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color("#e7f2f1"))
+		draw_circle(rect.position+Vector2(35,31),3.3,status_color)
+		draw_line(rect.position+Vector2(6,8),rect.position+Vector2(6,36),color,2.0,true)
+	else:
+		var l: float=unit.length
+		var w=l*src.size.x/src.size.y
+		if active:
+			draw_circle(p,l*0.64,Color("#7bdca52c"))
+			draw_arc(p,l*0.64,0,TAU,40,Color("#8ee8b4"),2.1,true)
+		var dst=Rect2(-w/2,-l/2,w,l)
+		var heading=float(unit.pose.angle)+PI/2
+		draw_set_transform(p+Vector2(1.4,2.0),heading)
+		draw_texture_rect_region(tex,dst,src,Color(0,0,0,.32))
+		draw_set_transform(p,heading)
+		draw_texture_rect_region(tex,dst,src)
+		if cr.status=="travel" or cr.status=="repair":
+			var blink=0.45+0.55*absf(sin((sim.state.minute+fraction)*TAU))
+			draw_circle(Vector2(0,-l*.17),maxf(1.8,l*.045),Color(1.0,0.75,0.30,blink))
+		draw_set_transform(Vector2.ZERO)
+		caption_at(p+Vector2(0,l*.55+13),code,color)
+func draw_base():
+	var p=Vector2.ZERO
+	var all_away=true
+	for cr in sim.state.crews:
+		p+=vec(cr.point)
+		if cr.status=="idle":
+			all_away=false
+	if not all_away or sim.state.crews.is_empty():
+		return
+	p=project(p/sim.state.crews.size())
+	draw_circle(p,14,Color("#183640"))
+	draw_texture_rect(base_icon,Rect2(p-Vector2(9,9),Vector2(18,18)),false)
 func _draw():
-	if sim == null or not is_instance_valid(world_scene):
+	if sim==null or not is_instance_valid(world_scene):
 		return
 	sync_camera()
-	var screen=Rect2(Vector2.ZERO,size)
 	if overview:
 		var hull=Geometry2D.convex_hull(district_points)
 		var boundary=PackedVector2Array()
@@ -168,82 +292,65 @@ func _draw():
 			var fill_points=boundary.duplicate()
 			if fill_points[0]==fill_points[-1]:
 				fill_points.remove_at(fill_points.size()-1)
-			draw_colored_polygon(fill_points,Color(0.20,0.66,0.44,0.16))
-			draw_polyline(boundary,Color("#72cf9d"),2.2,true)
+			draw_colored_polygon(fill_points,Color(0.22,0.62,0.44,0.11))
+			draw_polyline(boundary,Color("#83c9a3"),1.7,true)
 		for p in district_points:
-			draw_circle(project(p),2.3,Color("#c1d5ca"))
+			draw_circle(project(p),2.0,Color("#b4c5bc"))
 		for house in sim.state.houses:
 			var home=sim.catalog.homes[int(house.id)]
 			var p=project(Vector2(home.x,home.y))
-			draw_circle(p,6,Color("#142e2a"))
-			draw_circle(p,3.8,Color("#83e7a9"))
-		caption_at(project(Vector2(sim.catalog.areas[0].groups[0].x,sim.catalog.areas[0].groups[0].y)),"УЮТНЫЙ • 3 ДОГОВОРА",Color("#72cf9d"))
+			draw_circle(p,5.5,Color("#16342d"))
+			draw_circle(p,3.5,Color("#9ce6b9"))
+		var g=sim.catalog.areas[0].groups[0]
+		caption_at(project(Vector2(g.x,g.y)),g.name.to_upper()+" · "+str(sim.state.houses.size())+"/"+str(int(g.capacity)),Color("#a7e6bc"))
 		return
-	var font = ThemeDB.fallback_font
 	for house in sim.state.houses:
-		var h: Dictionary = sim.catalog.homes[int(house.id)]
-		var p = project(Vector2(h.x,h.y))
-		draw_circle(p,5,Color("#142e2a"))
-		draw_circle(p,3,Color("#80d9b2"))
+		var h: Dictionary=sim.catalog.homes[int(house.id)]
+		var p=project(Vector2(h.x,h.y))
+		draw_circle(p,4.7,Color("#193932"))
+		draw_circle(p,2.7,Color("#9cdbb8"))
+	draw_base()
+	for cr in sim.state.crews:
+		if cr.status=="returning":
+			var t=1.0-(cr.return_remaining-fraction)/maxf(1.0,cr.return_total)
+			var tail=Motion.tail(cached_curve(cr.return_path),t)
+			route_line(tail,Color("#819f9a"))
 	for c in sim.state.calls:
-		var p = project(vec(c.point))
 		var eligible=selected>=0 and sim.reason(selected)==""
 		var color=COLORS[int(c.service)]
-		if c.status == "travel" or c.status == "repair" or eligible:
-			var pts = PackedVector2Array()
-			for v in c.out:
-				pts.append(project(vec(v)))
-			if pts.size()>1:
-				draw_polyline(pts,Color("#0c1d2c"),6.0,true)
-				draw_polyline(pts,color if c.status!="new" else Color(color.r,color.g,color.b,0.66),3.0,true)
 		if eligible:
-			draw_circle(p,26,Color(0.36,0.85,0.61,0.18))
-			draw_arc(p,23,0,TAU,40,Color("#9aeab9"),2.0,true)
-		marker(p,int(c.service),c.priority>=3 or sim.state.minute>c.due)
-		if zoom>0.22:
-			caption_at(p+Vector2(0,-30),str(maxi(0,int(c.due-sim.state.minute)))+" мин",COLORS[int(c.service)])
-	for cr in sim.state.crews:
-		var pp = pose(cr)
-		var p = project(pp.point)
-		var v: Dictionary = sim.state.vehicles[int(cr.vehicle)]
-		var model: Dictionary = sim.catalog.models.filter(func(m):return m.id==v.model)[0]
-		var a: Array = model.art.rect
-		var l = clampf(model.length*zoom,18,100)
-		var w = l*float(a[2])/float(a[3])
-		if int(cr.id)==selected:
-			draw_circle(p,maxf(19,l*.6),Color("#6bdeb738"))
-			draw_arc(p,maxf(19,l*.6),0,TAU,32,Color("#8cedbc"),2,true)
-		draw_set_transform(p,float(pp.angle)+PI/2)
-		draw_texture_rect_region(fleet if model.art.kind=="topdown" else old_fleet,Rect2(-w/2,-l/2,w,l),Rect2(a[0],a[1],a[2],a[3]))
-		draw_set_transform(Vector2.ZERO)
-		var side=1 if int(cr.id)%2==0 else -1
-		var tag=p+Vector2(side*(w/2+17),0)
-		draw_line(p+Vector2(side*w/2,0),tag-Vector2(side*12,0),COLORS[int(cr.service)],1,true)
-		caption_at(tag,"Б"+str(int(cr.id)+1),COLORS[int(cr.service)])
+			route_line(cached_curve(c.out).points,color,true)
+		elif c.status=="travel":
+			route_line(Motion.tail(cached_curve(c.out),1.0-(c.remaining-fraction)/maxf(1.0,c.total)),color)
+		marker(project(vec(c.point)),c,eligible)
+	for unit in unit_layout():
+		draw_unit(unit)
 func tap(p: Vector2):
 	if overview:
 		return
-	# After selection, an incident wins an overlapping hit. Otherwise
-	# the nearest actual vehicle is selected without moving its world point.
 	if selected>=0:
 		for c in sim.state.calls:
-			if p.distance_to(project(vec(c.point))) < 25:
+			if p.distance_to(project(vec(c.point)))<25:
 				incident_selected.emit()
 				return
-	var nearest = -1
-	var distance = 24.0
-	for cr in sim.state.crews:
-		var d = p.distance_to(project(pose(cr).point))
-		if d < distance:
-			nearest = int(cr.id)
-			distance = d
-	if nearest >= 0:
-		crew_selected.emit(nearest)
-		return
+	var units=unit_layout()
+	for unit in units:
+		if unit.chip and unit.rect.has_point(p):
+			crew_selected.emit(int(unit.crew.id))
+			return
 	for c in sim.state.calls:
-		if p.distance_to(project(vec(c.point))) < 32:
+		if p.distance_to(project(vec(c.point)))<25:
 			incident_selected.emit()
 			return
+	var nearest=-1
+	var distance=24.0
+	for unit in units:
+		var d=p.distance_to(unit.anchor)
+		if d<distance or (unit.rect.has_point(p) and nearest<0):
+			nearest=int(unit.crew.id)
+			distance=d
+	if nearest>=0:
+		crew_selected.emit(nearest)
 func _gui_input(event):
 	if sim == null:
 		return

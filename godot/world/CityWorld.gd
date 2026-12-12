@@ -2,10 +2,13 @@ extends Node2D
 # Immutable authored block geometry. The camera only changes transforms;
 # the original district atlases are never redrawn by simulation ticks.
 var textures: Array[Texture2D]=[]
+var city_material: ShaderMaterial
 @onready var blocks=$Blocks
 @onready var roads=$Roads
 @onready var camera=$Camera2D
 func setup(catalog: Dictionary):
+	city_material=ShaderMaterial.new()
+	city_material.shader=preload("res://world/CityPalette.gdshader")
 	for name in catalog.art:
 		textures.append(load("res://assets/districts/"+name))
 	var tw=float(catalog.tile_width)
@@ -27,6 +30,8 @@ func add_block(kind: int,origin: Vector2,source: Rect2,flip: bool):
 	var ratio=Vector2(t.get_width()/1536.0,t.get_height()/1024.0)
 	var sprite=Sprite2D.new()
 	sprite.texture=t
+	sprite.material=city_material
+	sprite.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR
 	sprite.centered=false
 	sprite.position=origin
 	sprite.region_enabled=true
@@ -39,4 +44,5 @@ func set_view(center: Vector2,zoom: float):
 	camera.position=center
 	camera.zoom=Vector2(zoom,zoom)
 	camera.force_update_scroll()
-	roads.set_detail(zoom>=0.22)
+	roads.set_detail(zoom>=0.48)
+	city_material.set_shader_parameter("detail",smoothstep(0.18,0.82,zoom))
