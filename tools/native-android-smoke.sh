@@ -100,8 +100,18 @@ def wait_ui(expected, after_revision=0):
             if 'UPRAVDOM_UI=' not in line:
                 continue
             try:
-                ui = json.loads(line.split('UPRAVDOM_UI=', 1)[1])
+                ready = json.loads(line.split('UPRAVDOM_UI=', 1)[1])
             except json.JSONDecodeError:
+                continue
+            if ready.get('screen') != expected or ready.get('revision', 0) <= after_revision:
+                continue
+            snapshot_path = Path(ready['snapshot_path'])
+            assert snapshot_path.is_absolute() and '..' not in snapshot_path.parts
+            assert package in snapshot_path.parts and snapshot_path.name == 'native-ui-snapshot.json'
+            ui = json.loads(adb('exec-out', 'run-as', package, 'cat', str(snapshot_path)))
+            # A later rebuild may have published its atomic file between our
+            # logcat read and this read. Wait for that file's own ready marker.
+            if ui.get('revision') != ready['revision'] or ui.get('screen') != ready['screen']:
                 continue
             if (ui.get('screen') == expected and isinstance(ui.get('buttons'), list)
                     and ui.get('revision', 0) > after_revision):

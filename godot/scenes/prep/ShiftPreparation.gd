@@ -259,7 +259,16 @@ func person_card(parent: Container, person: Dictionary):
 	text.add_child(label(sim.catalog.roles[int(person.service)],11,COLORS[int(person.service)]))
 	text.add_child(label(("В резерве" if crew<0 else "Экипаж Б"+str(crew+1))+" · усталость "+str(int(person.fatigue))+"%",11,GOLD if crew<0 else MUTED))
 	line.add_child(text)
-	line.add_child(icon("chevron",16))
+	var arrow_holder=Control.new()
+	arrow_holder.custom_minimum_size=Vector2(16,16)
+	arrow_holder.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	arrow_holder.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	line.add_child(arrow_holder)
+	var arrow=icon("chevron",16)
+	arrow.size=Vector2(16,16)
+	arrow.pivot_offset=Vector2(8,8)
+	arrow.rotation=-PI/2
+	arrow_holder.add_child(arrow)
 
 func material_card(parent: Container, service: int):
 	var section=column(7)

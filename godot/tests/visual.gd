@@ -322,6 +322,23 @@ func run():
 	game.view.focus_selected()
 	await capture("05-closeup")
 	check_detail_captions()
+	# The road renderer also changed bridge decks/rails. Inspect an actual
+	# authored river crossing, not only the starting residential streets.
+	var previous_center: Vector2=game.city.center
+	var previous_zoom: float=game.city.zoom
+	var bridge=game.sim.catalog.bridges[4]
+	game.city.zoom=0.75
+	game.city.center=Vector2(float(bridge.x),float(bridge.y))+Vector2(0,game.city.bottom_occlusion/(2.0*game.city.zoom))
+	game.city.clamp_camera()
+	game.city.sync_camera(true)
+	game.city.queue_redraw()
+	await capture("05-bridge")
+	check(not game.city.navigation_metadata().roads.bridges.is_empty(),"Bridge screenshot did not exercise an original bridge")
+	game.city.center=previous_center
+	game.city.zoom=previous_zoom
+	game.city.clamp_camera()
+	game.city.sync_camera(true)
+	game.city.queue_redraw()
 	var captured_inspection=false
 	var captured_work=false
 	var captured_return=false

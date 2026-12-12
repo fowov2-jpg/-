@@ -56,6 +56,11 @@ and 412×892. The Android job installs the exact exported APK and exercises real
 taps, process restart and continuation. Debug-only UI snapshots contain the
 actual clipped physical button rectangles and a revision counter, so a test
 cannot mistake an old layout or an offscreen scroll row for a tappable control.
+Full debug layouts are written atomically to the application's private test file;
+only a small ready marker goes through Android's length-limited native log.
+The harness reads that file with `run-as` on the explicitly guarded emulator.
+An additional rendered view covers a real river bridge; coincident bridge records
+at tile seams are deduplicated for drawing without modifying source geography.
 
 These are configured checks, not a claim of successful execution. The release
 report must name the exact passing commit, APK digest, observed screenshots and

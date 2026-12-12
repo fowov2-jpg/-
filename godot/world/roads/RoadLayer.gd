@@ -49,7 +49,14 @@ func rebuild_geometry():
 	bridges.clear()
 	if catalog.is_empty():
 		return
+	# Adjacent source tiles both describe a bridge on their shared edge.
+	# Keep the catalog untouched, but never accumulate its translucent shadow.
+	var seen_bridges={}
 	for bridge in catalog.bridges:
+		var key=Vector4(float(bridge.x),float(bridge.y),float(bridge.angle),float(bridge.length))
+		if seen_bridges.has(key):
+			continue
+		seen_bridges[key]=true
 		var point=Vector2(float(bridge.x),float(bridge.y))
 		var horizontal=absf(cos(float(bridge.angle)))>0.5
 		var extent=Vector2(float(bridge.length),56.0) if horizontal else Vector2(56.0,float(bridge.length))

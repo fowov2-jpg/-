@@ -136,7 +136,21 @@ func debug_buttons_after_layout(target: Control):
 	var buttons=[]
 	collect_debug_buttons(target,buttons)
 	debug_ui_revision+=1
-	print("UPRAVDOM_UI=",JSON.stringify({"screen":screen_name,"revision":debug_ui_revision,"buttons":buttons,"save_path":ProjectSettings.globalize_path(Shift.SAVE_PATH)}))
+	# Android's native logger truncates long messages. Persist the complete
+	# observed layout atomically and log only a small ready marker. No gameplay
+	# state or test-only setters are exposed by this debug-only output.
+	var snapshot_path="user://native-ui-snapshot.json"
+	var snapshot={"screen":screen_name,"revision":debug_ui_revision,"buttons":buttons,"save_path":ProjectSettings.globalize_path(Shift.SAVE_PATH)}
+	var file=FileAccess.open(snapshot_path+".tmp",FileAccess.WRITE)
+	if file==null:
+		push_error("Could not write Android UI snapshot")
+		return
+	file.store_string(JSON.stringify(snapshot))
+	file.close()
+	if DirAccess.rename_absolute(ProjectSettings.globalize_path(snapshot_path+".tmp"),ProjectSettings.globalize_path(snapshot_path))!=OK:
+		push_error("Could not publish Android UI snapshot")
+		return
+	print("UPRAVDOM_UI=",JSON.stringify({"screen":screen_name,"revision":debug_ui_revision,"snapshot_path":ProjectSettings.globalize_path(snapshot_path)}))
 
 func collect_debug_buttons(node: Node,buttons: Array):
 	if node is Button and node.is_visible_in_tree() and not node.disabled:
