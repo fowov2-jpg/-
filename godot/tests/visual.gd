@@ -23,6 +23,11 @@ func run():
 	await capture("02-district")
 	game.prep()
 	await capture("03-preparation")
+	game.select_prep_tab(1)
+	await capture("03-personnel")
+	game.select_prep_tab(2)
+	await capture("03-materials")
+	game.select_prep_tab(0)
 	game.start_game()
 	game.select_crew(1)
 	await capture("04-dispatch")
@@ -30,6 +35,8 @@ func run():
 	game.sim.tick()
 	game.refresh()
 	await capture("05-vehicle-enroute")
+	game.toggle_call()
+	await capture("05-map-expanded")
 	for i in range(479):
 		if not game.sim.state.calls.is_empty() and game.sim.state.calls[0].status=="new":
 			game.sim.dispatch(int(game.sim.state.calls[0].service))

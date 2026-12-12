@@ -166,3 +166,28 @@ func restore() -> bool:
 		return false
 	state = parsed
 	return true
+
+# Same prices and capacity limits as the original campaign. No save schema change.
+func supply_cost(service: int) -> int:
+	return [780,620,540][service]*20
+func procure(service: int) -> bool:
+	if state.phase!="prep" or service<0 or service>2 or state.stock[service]>180 or state.money<supply_cost(service):
+		return false
+	state.money-=supply_cost(service)
+	state.stock[service]+=20
+	return true
+func maintenance_cost(id: int) -> int:
+	var v=state.vehicles[id]
+	if v.fuel==100 and v.condition==100:
+		return 0
+	return 750+ceili((100-v.fuel)*35+(100-v.condition)*100)
+func maintain(id: int) -> bool:
+	if state.phase!="prep" or id<0 or id>=state.vehicles.size() or state.crews[id].status!="idle":
+		return false
+	var cost=maintenance_cost(id)
+	if cost<=0 or state.money<cost:
+		return false
+	state.money-=cost
+	state.vehicles[id].fuel=100
+	state.vehicles[id].condition=100
+	return true
