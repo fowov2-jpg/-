@@ -11,6 +11,9 @@ var marker_styles: Dictionary={}
 var role_textures: Array[Texture2D]=[]
 var base_icon: Texture2D=preload("res://assets/ui/base.svg")
 const DETAIL_ZOOM=0.68
+# Fleet art uses the same scale while parked, driving and working. This keeps
+# its full body inside the authored road width, including passing a parked van.
+const MAP_VEHICLE_SCALE=0.75
 var world_view: SubViewport
 var world_scene
 var camera_center=Vector2.INF
@@ -28,6 +31,7 @@ var fraction = 0.0
 var overview = false
 var bottom_occlusion=0.0
 var district_points = PackedVector2Array()
+var parking_bays = PackedVector2Array()
 const COLORS = [Color("#61bce9"),Color("#eac477"),Color("#72cf9d")]
 var old_fleet: Texture2D
 func setup(model):
@@ -35,6 +39,8 @@ func setup(model):
 	setup_world()
 	fleet = load("res://assets/fleet-reference.png")
 	old_fleet=load("res://assets/fleet-atlas.webp")
+	for crew in sim.catalog.initial.crews:
+		parking_bays.append(vec(crew.point))
 	for icon_name in ["water","power","repair"]:
 		role_textures.append(load("res://assets/ui/"+icon_name+".svg"))
 	for id in sim.catalog.areas[0].groups[0].ids:
@@ -147,7 +153,7 @@ func cached_curve(path: Array) -> Dictionary:
 	if not curves.has(key):
 		if curves.size()>24:
 			curves.clear()
-		curves[key]=Motion.bake(path)
+		curves[key]=Motion.bake_road(path,parking_bays)
 	return curves[key]
 func path_pose(path: Array,t: float) -> Dictionary:
 	return Motion.pose(cached_curve(path),t)
@@ -235,7 +241,7 @@ func unit_layout() -> Array:
 		if not screen.grow(8).has_point(p):
 			continue
 		var model=vehicle_model(cr)
-		var l=clampf(model.length*zoom,18,105)
+		var l=clampf(model.length*MAP_VEHICLE_SCALE*zoom,18,105)
 		var use_chip=zoom<DETAIL_ZOOM or model.art.kind!="topdown"
 		var rect=Rect2(p-Vector2(22,22),Vector2(44,44))
 		if use_chip:

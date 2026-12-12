@@ -113,6 +113,12 @@ def wait_ui(expected):
         time.sleep(1)
     raise AssertionError(f'No complete UPRAVDOM_UI snapshot for {expected} within 45 seconds')
 
+def canonical_component(value):
+    # Android dumps the same Activity as package/.Class or package/package.Class.
+    assert re.fullmatch(r'[A-Za-z0-9._]+/[A-Za-z0-9._]+', value), f'Invalid component: {value!r}'
+    owner, activity = value.split('/', 1)
+    return owner+'/'+(owner+activity if activity.startswith('.') else activity)
+
 def require_foreground(activities, expected_component=component):
     # API 35 omits focus details from `dumpsys window windows`. Activity's display
     # state contains both the resumed activity and the actual focused window.
@@ -122,6 +128,9 @@ def require_foreground(activities, expected_component=component):
                          activities, flags=re.MULTILINE)
     resumed = re.findall(r'^\s*(?:topResumedActivity=|ResumedActivity:\s*)ActivityRecord\{[^\s{}]+\s+u\d+\s+([^\s{}]+)',
                          activities, flags=re.MULTILINE)
+    expected_component = canonical_component(expected_component)
+    focused = [canonical_component(value) for value in focused]
+    resumed = [canonical_component(value) for value in resumed]
     assert focused == [expected_component], f'Expected {expected_component} to own input focus: {focus_lines}'
     assert resumed and set(resumed) == {expected_component}, f'Expected {expected_component} resumed, got {resumed}'
 
@@ -133,10 +142,8 @@ def prepare_emulator():
     resolved = adb('shell', 'cmd', 'package', 'resolve-activity', '--brief',
                    '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME').splitlines()
     assert resolved and re.fullmatch(r'[A-Za-z0-9._]+/[A-Za-z0-9._]+', resolved[-1]), resolved
-    home_package, home_activity = resolved[-1].split('/', 1)
-    if home_activity.startswith('.'):
-        home_activity = home_package+home_activity
-    home_component = home_package+'/'+home_activity
+    home_component = canonical_component(resolved[-1])
+    home_package = home_component.split('/', 1)[0]
     state = {'home_component': home_component, 'launcher_anr_restarts': 0, 'passed': False}
     root.joinpath('preflight.json').write_text(json.dumps(state, indent=2)+'\n')
     started_home = False

@@ -54,6 +54,9 @@ jobs:
           grep -q 'NATIVE INSPECTION' godot-inspection.log
           godot --headless --path godot --script res://tests/motion.gd 2>&1 | tee godot-motion.log
           grep -q 'NATIVE MOTION' godot-motion.log
+          godot --headless --path godot --script res://tests/parking.gd 2>&1 | tee godot-parking.log
+          grep -q 'NATIVE PARKING' godot-parking.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-parking.log; then exit 1; fi
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-motion.log; then exit 1; fi
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-parity.log; then exit 1; fi
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-inspection.log; then exit 1; fi

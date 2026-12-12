@@ -27,6 +27,11 @@ roster and road paths remain the source of truth. No city or vehicle replacement
 - At close zoom, actual on-site crews use the existing Blender workers/props
   atlas. Worker movement is presentation tied to the simulation phase; this is
   not a new pedestrian-navigation or building-interior simulation.
+- Close-up review found vehicle bodies intersecting while passing the original
+  curbside parking row. Road vehicles now keep a consistent, road-appropriate
+  scale in every state and use a smooth local passing line inside that street.
+  The original parking centers, source routes, ETA and fuel remain unchanged;
+  the displayed route and vehicle pose share the same presentation curve.
 - Completed jobs show their actual net payment and trust change. The report
   separates contract revenue, job payments, damage, expenses and the earned bonus.
 - FPS settings are applied and persisted; the 20-area list uses original catalog
@@ -58,6 +63,8 @@ The native workflow imports with pinned official Godot 4.5.1 and runs:
 - inspection: phase timing, saving/replaying inspection, old repair/result
   compatibility, one material reservation and exact receipt fields;
 - motion: road geometry presentation and non-overlapping vehicle markers;
+- parking: actual outbound/return paths, full rotated vehicle bodies, clearance
+  from the other original parking bays and the existing road boundaries;
 - actual GUI events through the viewport: all primary navigation, wrong-crew
   rejection, two-tap dispatch and selecting a busy crew;
 - real rendered screenshots for 344×740, 360×800 and 412×892, including scrolling,
