@@ -72,6 +72,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    await page.locator('#campaignMap[data-renderer=ready][data-graphics=classic-fleet]').waitFor();
    await click('prep');await page.locator('[data-cmd=op-locateCrew]').first().click();
    assert.equal(await page.locator('.opRackVehicle [data-view=overhead][data-art^=classic-]').count(),3);
+   const fleetArt=await page.locator('#campaignMap').evaluate(n=>JSON.parse(n.dataset.fleetArtwork));assert.ok(fleetArt.length>0&&fleetArt.every(v=>v.source==='classic'), 'Original drawings missing from map');
    const canvas=page.locator('#campaignMap'),box=await canvas.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height*.55);await page.mouse.wheel(0,-650);await page.waitForTimeout(180);
    if(await page.locator('[data-cmd=deselect]').isVisible())await click('deselect');
    await capture('joint-worksite');
