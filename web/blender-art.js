@@ -1,4 +1,5 @@
 import {ART_SHEETS,BLENDER_MODELS,BLENDER_PROPS} from './blender-manifest.js';
+import {drawStaffFigure} from './staff-art.js';
 
 const images={},listeners=new Set();
 let started=false;
@@ -70,7 +71,7 @@ export function drawBlenderVehicle(ctx,id,frame,length,angle,aim=angle){
 }
 
 // ctx uses the vehicle's local frame; site geometry follows the real house bearing.
-export function drawBlenderWorksite(ctx,id,length,width,call,service,clock,progress,motion,aim){
+export function drawBlenderWorksite(ctx,id,length,width,call,service,clock,progress,motion,aim,people=[]){
  if(!BLENDER_PROPS['worker-0-0']||!frameReady('props',BLENDER_PROPS['worker-0-0'].frame))return false;
  if(!call||!['diagnosis','repair'].includes(call.status))return true;
  const model=BLENDER_MODELS[id],ppm=length/(model?.metres??5.5),elapsed=call.total-call.remaining+(motion?progress:0);
@@ -102,7 +103,8 @@ export function drawBlenderWorksite(ctx,id,length,width,call,service,clock,progr
  for(let i=0;i<2;i++){
   const x=Math.cos(aim)*distance-Math.sin(aim)*(i?5:-5),y=Math.sin(aim)*distance+Math.cos(aim)*(i?5:-5);
   const step=motion&&trip>0&&trip<1?Math.floor(clock*7+i*2)%4:motion&&call.status==='repair'&&trip>.9?Math.floor(clock*1.5+i*2)%4:0;
-  prop(ctx,`worker-${service}-${step}`,x,y,ppm,aim+Math.PI/2,13);
+  if(people[i])drawStaffFigure(ctx,people[i],x,y,Math.max(13,ppm*1.7),aim+Math.PI/2,step,call.status==='repair'&&trip>.9);
+  else prop(ctx,`worker-${service}-${step}`,x,y,ppm,aim+Math.PI/2,13);
  }
  return true;
 }

@@ -1,3 +1,4 @@
+import {staffPortrait} from './staff-art.js';
 import * as E from './engine.js';
 import {DISTRICTS,PARTS,VEHICLE_MODELS,ROLES,MILESTONES,initials} from './content.js';
 const names=['Сантехники','Электрики','Ремонтники'];
@@ -30,7 +31,7 @@ export function managementPage(s,tab,sub,h){
  }
  return title+nav+body;
 }
-export function personRow(e,{esc,icon:i}){return `<div class="person"><span class="avatar">${initials(e.name)}</span><span class="grow"><strong>${esc(e.name)}</strong><small>${ROLES[e.service]} · уровень ${e.level}</small></span><span class="experience">${e.years} лет<small>стаж</small></span></div>`;}
+export function personRow(e,{esc,icon:i}){return `<div class="person"><span class="avatar staffLegacyPortrait">${staffPortrait(e)}</span><span class="grow"><strong>${esc(e.name)}</strong><small>${ROLES[e.service]} · уровень ${e.level}</small></span><span class="experience">${e.years} лет<small>стаж</small></span></div>`;}
 export function domainDialog(s,kind,id,h){
  const {button:b,icon:i,esc,rub,metric}=h,prep=s.phase==='prep';
  if(kind==='newCrew'){

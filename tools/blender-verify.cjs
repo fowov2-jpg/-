@@ -65,7 +65,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    const click=cmd=>page.locator(`[data-cmd="${cmd}"]`).filter({visible:true}).first().click();
    const capture=async name=>{assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,name+' overflow');await page.screenshot({path:`test-results/blender/${width}-${name}.png`});report.screens.push(width+'-'+name);};
    await page.evaluate(raw=>window.dispatchEvent(new CustomEvent('upravdom-import',{detail:raw})),E.encode(E.freshCompany(112)));
-   await page.locator('.dispatchCrew').first().waitFor();assert.equal(await page.locator('.dispatchCrew .vehiclePhoto[data-art^=classic-]').count(),3);await capture('crews');
+   await page.locator('.dispatchCrew').first().waitFor();assert.equal(await page.locator('.dispatchCrew .vehiclePhoto[data-art^=classic-]').count(),3);assert.equal(await page.locator('.dispatchCrew .staffPortraitArt').count(),6);await capture('crews');await page.locator('.dispatchCrew [data-cmd=person]').first().click();await page.locator('.staffProfile').waitFor();assert.equal(await page.locator('.staffStats strong').count(),4);await capture('staff-profile');await click('close');
    const s=E.freshCompany(112);E.start(s);s.calls=[];s.cursor=0;s.done=[];s.operations.planIndex=0;s.operations.shift.schedule=[];s.operations.shift.admitted=0;
    E.Operations.issue(s,'flood',s.operations.houses[1].id);E.answer(s,0,'risk');E.answer(s,0,'local');for(const cr of s.crews)E.dispatch(s,0,cr.id);E.tick(s,40);E.decode(E.encode(s));
    await page.evaluate(raw=>window.dispatchEvent(new CustomEvent('upravdom-import',{detail:raw})),E.encode(s));

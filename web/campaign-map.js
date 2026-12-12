@@ -173,7 +173,7 @@ export function render(canvas,s,view,{selected=null,selectedCrew=null,labels=tru
    ctx.rotate(pose.angle+Math.PI/2);
    if(!animated&&!classic)drawBasicVehicle(ctx,l,ww,model.id,['#58bfee','#f4cd62','#61d9a0'][cr.service]);
    drawVehicleLights(ctx,l,ww,motion?clock:0,{braking:pose.braking,turning:pose.turning,working:!!c&&(s.operations?c.status==='repair':c.status!=='travel')});
-   if(c&&!drawBlenderWorksite(ctx,v.model,l,ww,c,cr.service,clock,progress,motion&&equipment,aim-pose.angle-Math.PI/2))drawWorksite(ctx,l,ww,c,cr.service,clock,progress,motion&&equipment,aim-pose.angle-Math.PI/2);ctx.restore();
+   if(c&&!drawBlenderWorksite(ctx,v.model,l,ww,c,cr.service,clock,progress,motion&&equipment,aim-pose.angle-Math.PI/2,cr.members.map(id=>s.employees.find(p=>p.id===id))))drawWorksite(ctx,l,ww,c,cr.service,clock,progress,motion&&equipment,aim-pose.angle-Math.PI/2);ctx.restore();
    // The actual sprite is the unit icon. Show a concise designation only;
    // full crew detail belongs in the tap sheet, not on the street.
    const isSelected=cr.id===selectedCrew||c?.mission===selected;

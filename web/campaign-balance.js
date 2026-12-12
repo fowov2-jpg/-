@@ -13,7 +13,8 @@ export function repairTime(s,mission,crew){
  const rig=rigTimings(model);return Math.ceil(mission.duration/(efficiency(model)*(1+(average-1)*.08)))+rig.setup+rig.stow;
 }
 export function fuelFor(path){return Math.min(15,3+Math.ceil(pathLength(path)/2200));}
-export function expenses(s){return 4500+s.region*1800+s.employees.reduce((sum,p)=>sum+1000+p.level*300,0)+s.vehicles.reduce((sum,v)=>sum+VEHICLE_MODELS.find(m=>m.id===v.model).upkeep,0);}
+export const employeeDailyCost=p=>1000+p.level*300;
+export function expenses(s){return 4500+s.region*1800+s.employees.reduce((sum,p)=>sum+employeeDailyCost(p),0)+s.vehicles.reduce((sum,v)=>sum+VEHICLE_MODELS.find(m=>m.id===v.model).upkeep,0);}
 export function deadlineFor(s,m){
  const destination=roadStop(district(s.seed,s.region).homes[m.home]);let fastest=Infinity;
  for(const cr of s.crews){if(cr.service!==m.service)continue;const model=VEHICLE_MODELS.find(mod=>mod.id===s.vehicles.find(v=>v.id===cr.vehicle).model);if(model.capacity<m.quantity||model.supportedTypes&&!model.supportedTypes.includes(m.type))continue;

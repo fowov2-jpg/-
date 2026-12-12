@@ -2,6 +2,8 @@ import * as E from './campaign-engine.js';
 import {district,missions,DISTRICT_NAMES,ADDRESS_COUNT,DW,DH,districtOrigin,roadStop,pathPose,parkingBay,depot} from './campaign-city.js';
 import {loadArt,render as renderMap,focusDistrict,focusServiceArea} from './campaign-map.js';
 import {vehicle} from './graphics.js';
+import {staffIdentity,staffPortrait} from './staff-art.js';
+import {employeeDailyCost} from './campaign-balance.js';
 import {icon} from './icons.js';
 import {loadSettings,saveSettings} from './storage.js';
 import {notifySound} from './audio.js';
@@ -72,8 +74,14 @@ function districtPage(){if(T.enabled(state)){root.innerHTML=TerritoryUI.regions(
 }
 function vehicleGauges(v){const fuel=Math.max(0,Math.min(100,v.fuel)),condition=Math.max(0,Math.min(100,v.condition));return `<div class="vehicleGauges" aria-label="Топливо ${fuel} процентов, состояние ${condition} процентов"><span><i>Топливо</i><b>${fuel}%</b><em style="--value:${fuel}%;--meter:${fuel<=25?'#ff9883':'#66eac0'}"></em></span><span><i>Состояние</i><b>${condition}%</b><em style="--value:${condition}%;--meter:${condition<=25?'#ff9883':'#67cdeb'}"></em></span></div>`;}
 function personSummary(p){
- const initials=p.name.split(/\s+/).map(n=>n[0]).slice(0,2).join('');
- return `<div class="workerTile"><span class="workerPortrait" aria-hidden="true">${esc(initials)}</span><div class="workerInfo"><strong>${esc(p.name)}</strong><small>Уровень ${p.level}<span class="personDivider">·</span>Усталость ${p.fatigue}%</small></div></div>`;
+ const identity=staffIdentity(p);
+ return `<button type="button" data-cmd="person" data-id="${p.id}" class="workerTile staffTile" aria-label="Карточка сотрудника: ${esc(p.name)}"><span class="workerPortrait">${staffPortrait(p)}</span><span class="workerInfo"><strong>${esc(p.name)}</strong><small>${identity.role} · ур. ${p.level}</small><span class="staffFatigue"><i style="--fatigue:${p.fatigue}%"></i><small>${p.fatigue}% уст.</small></span></span></button>`;
+}
+function personDialog(id){
+ const p=state.employees.find(e=>e.id===id);if(!p)return;
+ const info=staffIdentity(p),crew=state.crews.find(c=>c.members.includes(id));
+ const canTrain=state.phase==='prep'&&p.level<5&&state.money>=trainingCost(p)&&(!crew||crew.status==='idle');
+ modal(p.name,`<div class="staffProfile"><div class="staffProfilePortrait">${staffPortrait(p)}</div><div><span class="eyebrow">СОТРУДНИК УК «УЮТ»</span><h3>${info.role}</h3><p>${crew?'Бригада Б'+(crew.id+1)+' · '+status[crew.status]:'Свободен для назначения'}</p></div></div><div class="staffStats"><div><small>Квалификация</small><strong>${p.level}/5</strong></div><div><small>Стаж по анкете</small><strong>${info.years===null?'—':info.years+' лет'}</strong></div><div><small>Усталость</small><strong>${p.fatigue}%</strong></div><div><small>Содержание за смену</small><strong>${rub(employeeDailyCost(p))}</strong></div></div><p class="muted">Квалификация влияет на продолжительность ремонта. После смены сотрудники отдыхают. Обучение доступно между сменами.</p>${button('train',p.level===5?'Максимальная квалификация':'Обучить · '+rub(trainingCost(p)),`data-id="${id}" ${canTrain?'':'disabled'}`,'primary wide')}`;
 }
 function crewCard(cr){
  const v=state.vehicles.find(v=>v.id===cr.vehicle),model=E.VEHICLE_MODELS.find(m=>m.id===v.model),people=cr.members.map(id=>state.employees.find(p=>p.id===id));
@@ -204,9 +212,9 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-cmd]');if
  if(a==='question'){E.question(state,selected);persist();details();return;}if(a==='contain'){E.contain(state,selected);persist();details();return;}
  if(a==='dispatch'){E.dispatch(state,selected,id);close();paused=false;last=performance.now();message('Бригада направлена по адресу');update();return;}
  if(a==='locateCrew'){const cr=state.crews.find(cr=>cr.id===id),call=state.calls.find(c=>c.crew===id),point=cr.status==='returning'&&cr.returnTrip?drivingPose(cr.returnTrip.path,(cr.returnTrip.total-cr.returnTrip.remaining+fraction)/cr.returnTrip.total).point:call?.status==='travel'?drivingPose(call.path,(call.total-call.remaining+fraction)/call.total).point:cr.point;selected=call?.mission??null;view.x=point[0];view.y=point[1];view.scale=.4;view.initialized=true;selectedCrew=id;navigate('map');return;}
- if(a==='vehicle'){vehicleDialog(id);return;}if(a==='maintain'){E.maintain(state,id);persist();vehicleDialog(id);return;}
+ if(a==='person'){personDialog(id);return;}if(a==='vehicle'){vehicleDialog(id);return;}if(a==='maintain'){E.maintain(state,id);persist();vehicleDialog(id);return;}
  if(a==='buy'){E.buy(state,el.dataset.model);message('Машина доставлена в гараж');update();return;}if(a==='sell'){E.sell(state,id);close();update();return;}
- if(a==='train'){E.train(state,id);message('Специалист прошёл обучение');update();return;}if(a==='dismiss'){const p=state.employees.find(p=>p.id===id);modal('Увольнение специалиста',`<p>Уволить ${esc(p.name)}? Позже можно нанять нового специалиста в разделе «Люди».</p>${button('confirmDismiss','Уволить',`data-id="${id}"`,'subtle wide')}`);return;}if(a==='confirmDismiss'){E.dismiss(state,id);close();update();return;}if(a==='hire'){E.hire(state,Number(el.dataset.service));update();return;}if(a==='procure'){E.procure(state,Number(el.dataset.service));update();return;}
+ if(a==='train'){const profileOpen=dialog.open&&!!dialog.querySelector('.staffProfile');E.train(state,id);message('Специалист прошёл обучение');update();if(profileOpen)personDialog(id);return;}if(a==='dismiss'){const p=state.employees.find(p=>p.id===id);modal('Увольнение специалиста',`<p>Уволить ${esc(p.name)}? Позже можно нанять нового специалиста в разделе «Люди».</p>${button('confirmDismiss','Уволить',`data-id="${id}"`,'subtle wide')}`);return;}if(a==='confirmDismiss'){E.dismiss(state,id);close();update();return;}if(a==='hire'){E.hire(state,Number(el.dataset.service));update();return;}if(a==='procure'){E.procure(state,Number(el.dataset.service));update();return;}
  if(a==='disband'){E.disband(state,id);if(dialog.open)close();update();return;}if(a==='form'){formDialog();return;}
  if(a==='confirmForm'){E.form(state,[Number(document.querySelector('#campaignPerson1').value),Number(document.querySelector('#campaignPerson2').value)],Number(document.querySelector('#campaignVehicle').value));close();update();return;}
  if(a==='supplies'){close();sub='stock';navigate('prep');return;}

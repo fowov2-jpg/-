@@ -91,3 +91,15 @@ body.campaignMode{--bg:#141c24;--panel:#1d2833;--panel2:#263340;--line:#35424e;-
 .financeHeading{padding:8px 0 14px}.financeHeading h2{font-size:28px;margin:8px 0 4px;font-variant-numeric:tabular-nums}.financeHeading p{font-size:12px}
 .transactionList{border:1px solid var(--line);border-radius:10px;background:#1c2833}.transaction{padding:14px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line)}.transaction:last-child{border:0}.transaction>div{flex:1;min-width:0}.transaction strong{font-size:12px;font-weight:500;display:block;overflow-wrap:anywhere}.transaction small{font-size:10px;margin-top:4px}.transaction>span{font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .guideSteps{list-style:none;counter-reset:guide;padding:0;margin:0;display:grid;gap:20px}.guideSteps li{position:relative;padding-left:36px;counter-increment:guide}.guideSteps li:before{content:counter(guide);position:absolute;left:0;top:0;display:grid;place-items:center;width:25px;height:25px;border:1px solid #b3976f;border-radius:7px;color:#edc17c;font-size:12px}.guideSteps strong{display:block;font-size:14px;margin:2px 0 6px}.guideSteps p{font-size:12px}
+
+/* Character art: preserve full faces; portraits stay separate from touch controls. */
+.staffTile{width:100%;min-height:46px;padding:0;text-align:left;border:0;background:none;justify-content:flex-start;color:inherit;border-radius:8px}
+.staffTile:focus-visible{outline:2px solid #7adcb6;outline-offset:2px}
+.staffTile .workerPortrait{width:41px;height:49px;overflow:hidden;border:1px solid #506875;border-radius:7px;background:#172b3a}
+.staffPortraitArt{display:block;width:100%;height:100%;flex-shrink:0}
+.staffTile .workerInfo{flex:1;min-width:0}.staffTile .workerInfo>small{display:block;white-space:normal}
+.staffFatigue{display:flex;align-items:center;gap:5px;margin-top:4px}.staffFatigue>i{width:30px;height:3px;background:#16232d;border-radius:3px;overflow:hidden;flex-shrink:0}.staffFatigue>i::before{content:'';display:block;width:var(--fatigue);height:100%;background:#e7b35d}.staffFatigue>small{margin:0!important;font-size:9px!important}
+.personCard .staffTile .workerPortrait{width:57px;height:68px}.staffProfile{display:flex;align-items:center;gap:14px;margin-bottom:20px}.staffProfilePortrait{width:106px;flex:0 0 106px;overflow:hidden;border:1px solid #4b6b77;border-radius:11px}.staffProfile h3{font-size:18px;margin:6px 0}.staffProfile p{font-size:12px;color:#b0c3ce}
+.staffStats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:18px}.staffStats>div{padding:11px;border:1px solid #3b5262;border-radius:8px;background:#1a2b38}.staffStats small{display:block;color:#a9bdc9;font-size:10px}.staffStats strong{display:block;margin-top:6px;font-size:16px;color:#e4eee9}
+.staffMiniRow{display:flex;gap:3px;margin-top:4px}.staffMiniRow .staffPortraitArt{width:15px;height:18px;border-radius:3px;overflow:hidden}.opRackUnit{min-width:110px}
+@media(max-width:380px){.staffTile .workerPortrait{width:36px;height:43px}.staffTile{gap:6px}.staffProfilePortrait{width:88px;flex-basis:88px}.staffProfile h3{font-size:16px}}

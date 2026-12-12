@@ -4,6 +4,7 @@ import {district, DISTRICT_NAMES, roadStop} from './campaign-city.js';
 import {VEHICLE_MODELS} from './content.js';
 import {icon} from './icons.js';
 import {vehicle} from './graphics.js';
+import {staffPortrait} from './staff-art.js';
 import {shiftSummary} from './company-reports.js';
 import {NEIGHBORHOODS} from './blender-manifest.js';
 import * as TerritoryUI from './territory-ui.js';
@@ -31,7 +32,7 @@ export function crewRack(s,selectedCrew) {
     const pair=O.assignmentFor(s,cr.id),a=pair?.assignment;
     const operation=a?.task?O.definitions(pair.call).find(w=>w.id===a.task)?.label:null;
     const vehicleModel=s.vehicles.find(v=>v.id===cr.vehicle).model;
-    return b('op-crew',`<span class="opRackVehicle">${vehicle(cr.service,vehicleModel,{overhead:true})}</span><span><strong>Б${cr.id+1}</strong><small>${cr.status==='repair'?esc(operation):states[cr.status]}${cr.status==='travel'?' · '+a.remaining+' мин':cr.status==='returning'?' · '+cr.returnTrip.remaining+' мин':''}</small></span><i class="opCrewDot ${cr.status}"></i>`,`data-id="${cr.id}" aria-label="Бригада ${cr.id+1}, ${services[cr.service]}, ${states[cr.status]}" aria-pressed="${cr.id===selectedCrew}"`,'opRackUnit opServiceBorder'+cr.service+' '+(cr.id===selectedCrew?'picked':''));
+    return b('op-crew',`<span class="opRackVehicle">${vehicle(cr.service,vehicleModel,{overhead:true})}</span><span><strong>Б${cr.id+1}</strong><small>${cr.status==='repair'?esc(operation):states[cr.status]}${cr.status==='travel'?' · '+a.remaining+' мин':cr.status==='returning'?' · '+cr.returnTrip.remaining+' мин':''}</small><span class="staffMiniRow">${cr.members.map(id=>s.employees.find(p=>p.id===id)).filter(Boolean).map(staffPortrait).join('')}</span></span><i class="opCrewDot ${cr.status}"></i>`,`data-id="${cr.id}" aria-label="Бригада ${cr.id+1}, ${services[cr.service]}, ${states[cr.status]}" aria-pressed="${cr.id===selectedCrew}"`,'opRackUnit opServiceBorder'+cr.service+' '+(cr.id===selectedCrew?'picked':''));
   }).join('')}</div>`;
 }
 
