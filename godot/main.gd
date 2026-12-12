@@ -34,10 +34,10 @@ func _ready():
 	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		t.set_color(key,"Button",WHITE)
 	t.set_color("font_disabled_color","Button",Color("#768a98"))
-	t.set_stylebox("normal","Button",style(PANEL,LINE,8))
-	t.set_stylebox("hover","Button",style(Color("#254456"),GREEN,8))
-	t.set_stylebox("pressed","Button",style(Color("#245b49"),GREEN,8))
-	t.set_stylebox("disabled","Button",style(Color("#14232e"),Color("#263b48"),8))
+	t.set_stylebox("normal","Button",style(PANEL,Color.TRANSPARENT,7))
+	t.set_stylebox("hover","Button",style(Color("#29444c"),Color.TRANSPARENT,7))
+	t.set_stylebox("pressed","Button",style(Color("#215b47"),Color.TRANSPARENT,7))
+	t.set_stylebox("disabled","Button",style(Color("#14232e"),Color.TRANSPARENT,7))
 	t.set_stylebox("focus","Button",style(Color(0,0,0,0),GREEN,8))
 	theme = t
 	menu()
@@ -46,7 +46,7 @@ func style(color: Color, border: Color, radius=10, pad=10) -> StyleBoxFlat:
 	var b = StyleBoxFlat.new()
 	b.bg_color = color
 	b.border_color = border
-	b.set_border_width_all(1)
+	b.set_border_width_all(1 if border.a>0 else 0)
 	b.set_corner_radius_all(radius)
 	b.content_margin_left=pad
 	b.content_margin_right=pad
@@ -64,6 +64,7 @@ func open_screen(scene: PackedScene, method: String, name: String):
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	view.attach(sim,self)
 	screen_name=name
+	print("UPRAVDOM_SCREEN=",name)
 	if name=="prep":
 		view.prep_tab=prep_tab
 	view.call(method)

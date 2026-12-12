@@ -1,9 +1,9 @@
 extends Control
 const Shift = preload("res://shift.gd")
 const CityMap = preload("res://city_map.gd")
-const BG = Color("#0c1722")
-const PANEL = Color("#172a39")
-const LINE = Color("#334e60")
+const BG = Color("#0f1b25")
+const PANEL = Color("#1a2c37")
+const LINE = Color("#344e58")
 const GREEN = Color("#6bd6a4")
 const MUTED = Color("#9cb1bf")
 const WHITE = Color("#e8f0f3")
@@ -15,6 +15,7 @@ var sim
 var app
 var root: VBoxContainer
 var city
+var heading_font: FontVariation
 var staff_atlas: Texture2D = preload("res://assets/staff-start.webp")
 var fleet_texture: Texture2D = preload("res://assets/fleet-reference.png")
 var fleet_old: Texture2D = preload("res://assets/fleet-atlas.webp")
@@ -23,7 +24,7 @@ func style(color: Color, border: Color, radius=10, pad=10) -> StyleBoxFlat:
 	var b = StyleBoxFlat.new()
 	b.bg_color = color
 	b.border_color = border
-	b.set_border_width_all(1)
+	b.set_border_width_all(1 if border.a>0 else 0)
 	b.set_corner_radius_all(radius)
 	b.content_margin_left=pad
 	b.content_margin_right=pad
@@ -37,6 +38,8 @@ func label(text: String, font_size=14, color: Color=WHITE) -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_font_size_override("font_size",font_size)
 	l.add_theme_color_override("font_color",color)
+	if font_size>=18 and heading_font!=null:
+		l.add_theme_font_override("font",heading_font)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
@@ -53,15 +56,37 @@ func button(text: String, cb: Callable, primary=false, height=44) -> Button:
 	b.custom_minimum_size = Vector2(0,height)
 	b.pressed.connect(cb)
 	if primary:
-		b.add_theme_stylebox_override("normal",style(Color("#216449"),GREEN,9,10))
-		b.add_theme_stylebox_override("hover",style(Color("#2c815e"),GREEN,9,10))
-		b.add_theme_stylebox_override("pressed",style(Color("#164b39"),GREEN,9,10))
+		b.add_theme_stylebox_override("normal",style(Color("#267854"),Color.TRANSPARENT,7,10))
+		b.add_theme_stylebox_override("hover",style(Color("#328960"),Color.TRANSPARENT,7,10))
+		b.add_theme_stylebox_override("pressed",style(Color("#215940"),Color.TRANSPARENT,7,10))
 	return b
 
 func flat_button(text: String, cb: Callable, width=44) -> Button:
 	var b = button(text,cb,false,44)
 	b.custom_minimum_size.x = width
 	b.add_theme_stylebox_override("normal",style(Color("#182b38"),Color("#334e60"),7,4))
+	return b
+
+func icon_button(name: String, cb: Callable, width=44, height=44) -> Button:
+	var b=button("",cb,false,height)
+	b.custom_minimum_size.x=width
+	b.icon=load("res://assets/ui/"+name+".svg")
+	b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	b.expand_icon=true
+	b.add_theme_constant_override("icon_max_width",20)
+	b.add_theme_stylebox_override("normal",style(Color("#20343e"),Color.TRANSPARENT,6,8))
+	b.add_theme_stylebox_override("hover",style(Color("#304956"),Color.TRANSPARENT,6,8))
+	return b
+
+func tab_button(text: String, cb: Callable, active: bool) -> Button:
+	var b=button(text,cb,false,44)
+	var s=style(Color("#263f43") if active else Color("#14242f"),Color.TRANSPARENT,3,6)
+	if active:
+		s.border_color=GREEN
+		s.border_width_bottom=2
+	b.add_theme_stylebox_override("normal",s)
+	b.add_theme_color_override("font_color",WHITE if active else MUTED)
+	b.add_theme_font_size_override("font_size",14)
 	return b
 
 func row(gap=8) -> HBoxContainer:
@@ -88,10 +113,7 @@ func stretch(parent: Container):
 
 func panel(parent: Container, color: Color=PANEL, border: Color=LINE, pad=10) -> VBoxContainer:
 	var p = PanelContainer.new()
-	var sb=style(color,border,10,pad)
-	sb.shadow_color=Color(0,0,0,0.22)
-	sb.shadow_size=3
-	sb.shadow_offset=Vector2(0,2)
+	var sb=style(color,border,8,pad)
 	p.add_theme_stylebox_override("panel",sb)
 	parent.add_child(p)
 	var c=column(6)
@@ -159,7 +181,7 @@ func clear(_name: String):
 
 func header(title: String, subtitle: String, back: Callable):
 	var h=row(10)
-	h.add_child(flat_button("‹",back))
+	h.add_child(icon_button("back",back))
 	var c=column(1)
 	fill(c)
 	c.add_child(label(subtitle,10,GREEN))
@@ -194,3 +216,6 @@ func scroll_content(parent: Container) -> VBoxContainer:
 func attach(model, controller):
 	sim=model
 	app=controller
+	heading_font=FontVariation.new()
+	heading_font.base_font=ThemeDB.fallback_font
+	heading_font.variation_embolden=0.35

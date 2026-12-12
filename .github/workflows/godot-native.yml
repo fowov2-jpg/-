@@ -4,6 +4,7 @@ on:
     branches:
       - feature/godot-native-2026-12-12
       - feature/godot-dispatch-rebuild-2026-12-12
+      - feature/godot-visual-polish-2026-12-12
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,6 +49,9 @@ jobs:
           grep -q 'NATIVE SMOKE' godot-smoke.log
           godot --headless --path godot --script res://tests/parity.gd 2>&1 | tee godot-parity.log
           grep -q 'NATIVE PARITY' godot-parity.log
+          godot --headless --path godot --script res://tests/motion.gd 2>&1 | tee godot-motion.log
+          grep -q 'NATIVE MOTION' godot-motion.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-motion.log; then exit 1; fi
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-parity.log; then exit 1; fi
           if grep -E 'SCRIPT ERROR|Parse Error' godot-smoke.log; then exit 1; fi
           godot --headless --path godot --quit-after 10 2>&1 | tee godot-boot.log

@@ -15,12 +15,12 @@ func prep():
 	c.add_child(label("Бюджет компании",11,MUTED))
 	c.add_child(label(money(sim.state.money),23,GREEN))
 	stats.add_child(c)
-	stats.add_child(inline_label("3 БРИГАДЫ\n6 СОТРУДНИКОВ",12,MUTED))
+	stats.add_child(inline_label(str(sim.state.crews.size())+" БРИГАДЫ\n"+str(sim.state.employees.size())+" СОТРУДНИКОВ",11,MUTED))
 	root.add_child(stats)
-	var tabs=row(5)
+	var tabs=row(2)
 	var names=["Экипажи","Персонал","Материалы"]
 	for i in range(3):
-		var b=button(names[i],select_prep_tab.bind(i),i==prep_tab,44)
+		var b=tab_button(names[i],select_prep_tab.bind(i),i==prep_tab)
 		fill(b)
 		tabs.add_child(b)
 	root.add_child(tabs)
@@ -48,26 +48,29 @@ func prep():
 	notice=label("",11,GOLD)
 	root.add_child(notice)
 	root.add_child(button("НАЧАТЬ СМЕНУ    ›",app.start_game,true,52))
-	root.add_child(label("Готовность техники и материалы учитываются при назначении.",11,MUTED))
+	
 
 func crew_card(list: Container, cr: Dictionary):
 	var id=int(cr.service)
 	var v=sim.state.vehicles[int(cr.vehicle)]
 	var m=sim.catalog.models.filter(func(x):return x.id==v.model)[0]
-	var card=panel(list,PANEL,LINE,10)
+	var card=panel(list,PANEL,Color.TRANSPARENT,11)
 	var h=row(8)
 	h.add_child(service_icon(id,24))
-	var title=label("Б"+str(int(cr.id)+1)+"   "+ROLE_SHORT[id],17,COLORS[id])
+	var title=label("Б"+str(int(cr.id)+1)+"  ·  "+ROLE_SHORT[id],18,WHITE)
 	fill(title)
 	h.add_child(title)
-	h.add_child(inline_label("Готова",12,GREEN))
+	var ready=v.condition>=20 and v.fuel>0 and sim.state.stock[id]>0
+	for employee_id in cr.members:
+		ready=ready and sim.state.employees[int(employee_id)].fatigue<=90
+	h.add_child(inline_label("Готова" if ready else "Проверить",11,GREEN if ready else GOLD))
 	card.add_child(h)
 	var body=row(10)
-	var pic=image(art(int(cr.vehicle)),72,104)
+	var pic=image(art(int(cr.vehicle)),80,103)
 	body.add_child(pic)
 	var detail=column(4)
 	fill(detail)
-	var model_name=label(m.name,12,MUTED)
+	var model_name=label(m.name,13,WHITE)
 	detail.add_child(model_name)
 	for member in cr.members:
 		var person=sim.state.employees[int(member)]
@@ -76,7 +79,7 @@ func crew_card(list: Container, cr: Dictionary):
 		var c=column(1)
 		fill(c)
 		c.add_child(label(person.name,13))
-		c.add_child(label("Квалификация "+str(int(person.level))+"/5",11,MUTED))
+		c.add_child(label("Уровень "+str(int(person.level))+"/5",11,MUTED))
 		r.add_child(c)
 		detail.add_child(r)
 	body.add_child(detail)
@@ -91,7 +94,7 @@ func crew_card(list: Container, cr: Dictionary):
 		card.add_child(b)
 
 func person_card(list: Container, person: Dictionary):
-	var p=panel(list)
+	var p=panel(list,PANEL,Color.TRANSPARENT,12)
 	var h=row(12)
 	h.add_child(portrait(int(person.id),62,74))
 	var c=column(4)
@@ -104,7 +107,10 @@ func person_card(list: Container, person: Dictionary):
 	p.add_child(h)
 	# First shift uses a fixed reference repair duration; training will be
 	# enabled when the general skill/repair formula is ported.
-	p.add_child(label("В составе бригады Б"+str(int(person.service)+1),12,MUTED))
+	for cr in sim.state.crews:
+		if person.id in cr.members:
+			p.add_child(label("Бригада Б"+str(int(cr.id)+1),12,GREEN))
+			break
 
 func buy_materials(service: int):
 	if sim.procure(service):

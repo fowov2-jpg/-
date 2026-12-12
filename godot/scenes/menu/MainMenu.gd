@@ -18,7 +18,7 @@ func menu():
 	move_child(fade,2)
 	root.offset_left=24
 	root.offset_right=-24
-	root.offset_top=38
+	root.offset_top=34
 	root.offset_bottom=-23
 	var brand=row(12)
 	brand.add_child(icon("home",42))
@@ -29,14 +29,12 @@ func menu():
 	brand.add_child(brand_text)
 	root.add_child(brand)
 	stretch(root)
-	root.add_child(label("ГОРОД ПОД ТВОИМ УПРАВЛЕНИЕМ",11,GREEN))
-	root.add_child(label("Каждая смена имеет значение",23))
-	root.add_child(button("НОВАЯ ИГРА     ›",app.new_game,true,58))
+	root.add_child(button("Новая игра",app.new_game,true,58))
 	var resume=button("Продолжить",app.load_game,false,52)
 	resume.disabled=not FileAccess.file_exists(Shift.SAVE_PATH)
 	root.add_child(resume)
 	root.add_child(button("Настройки",app.settings,false,48))
-	root.add_child(label("Нативная тестовая версия  •  1.0 Dev 3",11,MUTED))
+	root.add_child(label("1.0 Dev 4  ·  тестовая версия",11,MUTED))
 
 func settings():
 	clear("settings")
