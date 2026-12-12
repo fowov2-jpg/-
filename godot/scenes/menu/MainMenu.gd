@@ -10,6 +10,10 @@ func menu():
 	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(cover)
 	move_child(cover,1)
+	cover.pivot_offset=size/2
+	var pan=cover.create_tween().set_loops()
+	pan.tween_property(cover,"scale",Vector2(1.08,1.08),14).set_trans(Tween.TRANS_SINE)
+	pan.tween_property(cover,"scale",Vector2.ONE,14).set_trans(Tween.TRANS_SINE)
 	var fade=ColorRect.new()
 	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -34,20 +38,24 @@ func menu():
 	brand.add_child(brand_text)
 	root.add_child(brand)
 	stretch(root)
-	var start=button("Новая игра",app.new_game,true,58)
-	start.add_theme_font_size_override("font_size",18)
+	var saved=FileAccess.file_exists(Shift.SAVE_PATH)
+	if saved and sim.restore():
+		var summary=label("ДЕНЬ %d    /    %s район    /    %s" % [sim.state.day,sim.group().name,money(sim.state.money)],13,WHITE)
+		summary.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		root.add_child(summary)
+		root.add_child(button("Продолжить",app.load_game,true,56))
+	elif saved:
+		root.add_child(label("Сохранение не читается. В настройках можно загрузить копию.",13,GOLD))
+	var start=button("Новая игра",confirm_new if saved else app.new_game,not saved,52)
+	start.add_theme_font_size_override("font_size",17)
 	root.add_child(start)
-	var resume=button("Продолжить",app.load_game,false,54)
-	resume.add_theme_font_size_override("font_size",17)
-	resume.add_theme_stylebox_override("normal",style(Color("#182b36e8"),Color("#526471"),8,12))
-	resume.disabled=not FileAccess.file_exists(Shift.SAVE_PATH)
-	root.add_child(resume)
 	var options=button("Настройки",app.settings,false,46)
 	options.add_theme_font_size_override("font_size",14)
 	options.add_theme_stylebox_override("normal",style(Color("#101e29a0"),Color.TRANSPARENT,8,10))
 	options.add_theme_color_override("font_color",MUTED)
 	root.add_child(options)
-	var edition=label("DEV 6  ·  ПЕРВАЯ СМЕНА",10,Color("#7f98a8"))
+	root.add_child(flat_button("Об игре",about))
+	var edition=label("УПРАВДОМ   /   КАРЬЕРА   ·   1.0 БЕТА",10,Color("#7f98a8"))
 	edition.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(edition)
 
@@ -85,3 +93,64 @@ func settings():
 	settings_notice=label("Применяется ко всем игровым экранам.",12,MUTED)
 	p.add_child(settings_notice)
 	stretch(root)
+	root.add_child(button("Импорт компании  ·  Godot / веб v9",choose.bind(false)))
+	var export_button=button("Экспорт компании",choose.bind(true))
+	export_button.disabled=not FileAccess.file_exists(Shift.SAVE_PATH)
+	root.add_child(export_button)
+	for suffix in [".backup",".original"]:
+		if FileAccess.file_exists(Shift.SAVE_PATH+suffix):
+			root.add_child(button("Восстановить копию" if suffix==".backup" else "Вернуться к исходной версии",read_save.bind(Shift.SAVE_PATH+suffix)))
+
+func choose(exporting):
+	var dialog=FileDialog.new()
+	dialog.use_native_dialog=true
+	dialog.access=FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE if exporting else FileDialog.FILE_MODE_OPEN_FILE
+	dialog.add_filter("*.json","Управдом")
+	add_child(dialog)
+	if exporting:
+		dialog.current_file="upravdom.json"
+		dialog.file_selected.connect(write_save)
+	else:
+		dialog.file_selected.connect(read_save)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered_ratio(0.94)
+
+func write_save(path):
+	var file=FileAccess.open(path,FileAccess.WRITE)
+	if file==null:
+		settings_notice.text="Не удалось записать файл"
+		return
+	file.store_string(FileAccess.get_file_as_string(Shift.SAVE_PATH))
+	file.flush()
+	settings_notice.text="Компания экспортирована" if file.get_error()==OK else "Ошибка экспорта"
+
+func read_save(path):
+	if sim.import_company(path):
+		app.menu()
+	else:
+		settings_notice.text="Не удалось импортировать файл. Текущая компания сохранена."
+
+func confirm_new():
+	var d=ConfirmationDialog.new()
+	d.dialog_text="Начать заново? Текущая компания останется в резервной копии."
+	d.dialog_autowrap=true
+	d.ok_button_text="Начать заново"
+	d.cancel_button_text="Назад"
+	add_child(d)
+	d.confirmed.connect(func():
+		var path=ProjectSettings.globalize_path(Shift.SAVE_PATH)
+		if DirAccess.copy_absolute(path,path+".backup")==OK:
+			app.new_game()
+		else:
+			root.add_child(label("Не удалось создать резервную копию",14,GOLD)),CONNECT_DEFERRED)
+	d.popup_centered(Vector2i(300,180))
+
+func about():
+	clear("about")
+	header("Об игре","УПРАВДОМ   /   УК «УЮТ»",app.menu)
+	var list=scroll_content(root)
+	list.add_child(label("Три дома. Три бригады. Целый город под твою ответственность.",23))
+	list.add_child(label("Смена длится с 08:00 до 16:00. В «Заявках» можно поговорить с жителем. Выберите бригаду и нажмите на происшествие на карте. Следите за сроком, запасами и доверием домов.",16))
+	list.add_child(label("Между сменами откройте «Управление компанией». Принимайте дома на обслуживание и открывайте районы. При отрицательном балансе или доверии ниже 25% компания закроется.",16,MUTED))
+	list.add_child(label("Игра работает без интернета. Перед удалением приложения экспортируйте компанию в настройках.",14,GREEN))

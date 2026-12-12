@@ -271,7 +271,7 @@ def read_saved_roster(name, ui):
     assert package in save_path.parts and save_path.name == 'native-first-shift.json', save_path
     raw = adb('exec-out', 'run-as', package, 'cat', str(save_path))
     saved = json.loads(raw)
-    assert saved['schema'] == 1 and saved['phase'] == 'prep'
+    assert saved['schema'] == 2 and saved['phase'] == 'prep'
     members = [member for crew in saved['crews'] for member in crew['members']]
     assert len(members) == len(set(members)), 'Saved employee belongs to two crews'
     root.joinpath(name+'-save.json').write_text(json.dumps(saved, ensure_ascii=False, indent=2)+'\n')

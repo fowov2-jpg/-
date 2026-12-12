@@ -16,6 +16,8 @@ func begin_reason() -> String:
 	if state.phase != "prep":
 		return "Смена уже началась"
 	for cr in state.crews:
+		if cr.status!="idle":
+			continue
 		var problem=_crew_edit_reason(int(cr.id))
 		if problem.is_empty():
 			problem=crew_readiness_reason(int(cr.id))
@@ -178,7 +180,7 @@ func reason(crew_id: int) -> String:
 	var composition=crew_readiness_reason(crew_id)
 	if not composition.is_empty():
 		return composition
-	if state.stock[crew_id] < call.quantity:
+	if state.stock[int(cr.service)] < call.quantity:
 		return "Недостаточно материалов"
 	if v.fuel < call.fuel or v.condition < 20:
 		return "Машина не готова к выезду"
@@ -191,6 +193,7 @@ func dispatch(crew_id: int) -> bool:
 		return false
 	var c: Dictionary = state.calls[0]
 	var cr: Dictionary = state.crews[crew_id]
+	c["crew"]=crew_id
 	c.total = c.travel + (c.rush if state.minute < 90 or state.minute > 390 else 0)
 	c.remaining = c.total
 	c.status = "travel"
@@ -221,7 +224,7 @@ func stage_remaining(call: Dictionary) -> int:
 
 func complete(c: Dictionary, success: bool):
 	var service: int = int(c.service)
-	var cr: Dictionary = state.crews[service]
+	var cr: Dictionary = state.crews[int(c.get("crew",service))]
 	var late: bool = state.minute > c.due
 	var damage: int = roundi(c.damage * 380.0)
 	var reward = c.reward if success else 0
@@ -238,6 +241,11 @@ func complete(c: Dictionary, success: bool):
 	if success:
 		state.points += 3 if late else 4+2*c.priority
 	state.results.append({"id":c.id,"title":c.title,"success":success,"late":late,"damage":damage,"reward":reward,"net":net,"completed_minute":state.minute,"trust_delta":trust_delta})
+	if c.status!="new":
+		return_crew(c,cr)
+	state.calls.erase(c)
+
+func return_crew(c,cr):
 	if cr.status != "idle":
 		var path: Array = c.back
 		# The partial first-shift port only supports normal return from an arrived job.
@@ -252,7 +260,7 @@ func complete(c: Dictionary, success: bool):
 		for id in cr.members:
 			var person=_record(state.employees,int(id))
 			person.fatigue = min(100,person.fatigue+10)
-	state.calls.clear()
+
 func reverse_travel(route: Array,progress: float) -> Array:
 	var distance=0.0
 	for i in range(1,route.size()):
@@ -281,15 +289,14 @@ func tick():
 			if cr.return_remaining <= 0:
 				cr.status = "idle"
 				cr.erase("return_path")
-	if not state.calls.is_empty():
-		var c: Dictionary = state.calls[0]
+	for c in state.calls.duplicate():
 		c.damage += c.damage_rate
 		if c.status == "travel":
 			c.remaining -= 1
 			if c.remaining <= 0:
 				c["inspection_minutes"] = inspection_duration(c)
 				c.status = "inspection" if c.inspection_minutes>0 else "repair"
-				state.crews[int(c.service)].status = c.status
+				state.crews[int(c.get("crew",c.service))].status = c.status
 				c.total = c.work_minutes
 				c.remaining = c.total
 				# Reserve the job's materials once, on arrival, as in previous saves.
@@ -298,13 +305,17 @@ func tick():
 			c.remaining -= 1
 			if c.remaining <= 0:
 				complete(c,true)
+				continue
 			elif c.status == "inspection" and stage_remaining(c)<=0:
 				c.status = "repair"
-				state.crews[int(c.service)].status = "repair"
+				state.crews[int(c.get("crew",c.service))].status = "repair"
 		if not state.calls.is_empty() and (state.minute > c.due+150 or c.damage >= 100):
 			complete(c,false)
 	admit()
 	if state.minute >= 480:
+		finish_day()
+
+func finish_day():
 		state.money -= catalog.expenses
 		if not state.results.is_empty() and state.calls.is_empty() and state.results.all(func(r): return r.success):
 			state.points += 8
@@ -344,7 +355,7 @@ func _saved_roster_valid(snapshot: Dictionary) -> bool:
 	# removes a slot or changes its routes/vehicle identity.
 	for index in range(snapshot.crews.size()):
 		var cr=snapshot.crews[index]
-		if not cr is Dictionary or not _identifier(cr.get("id")) or int(cr.id)!=index or not _identifier(cr.get("service")) or int(cr.service)!=index:
+		if not cr is Dictionary or not _identifier(cr.get("id")) or int(cr.id)!=index or not _identifier(cr.get("service")) or int(cr.service)>2 or (snapshot.schema==1 and int(cr.service)!=index):
 			return false
 		if not _identifier(cr.get("vehicle")) or int(cr.vehicle)>=snapshot.vehicles.size() or used_vehicles.has(int(cr.vehicle)):
 			return false
@@ -388,7 +399,7 @@ func maintenance_cost(id: int) -> int:
 		return 0
 	return 750+ceili((100-v.fuel)*35+(100-v.condition)*100)
 func maintain(id: int) -> bool:
-	if state.phase!="prep" or id<0 or id>=state.vehicles.size() or state.crews[id].status!="idle":
+	if state.phase!="prep" or id<0 or id>=state.vehicles.size() or state.crews.any(func(cr):return cr.vehicle==id and cr.status!="idle"):
 		return false
 	var cost=maintenance_cost(id)
 	if cost<=0 or state.money<cost:

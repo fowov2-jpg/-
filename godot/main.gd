@@ -1,5 +1,5 @@
 extends Control
-const Shift = preload("res://simulation/ShiftSimulation.gd")
+const Shift = preload("res://simulation/Career.gd")
 const Catalog = preload("res://data/GameCatalog.gd")
 const UI = preload("res://ui/Screen.gd")
 const MENU = preload("res://scenes/menu/MainMenu.tscn")
@@ -119,7 +119,7 @@ func refresh():
 func toggle_call():
 	view.toggle_call()
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_PAUSED and sim!=null:
+	if what==NOTIFICATION_APPLICATION_PAUSED and sim!=null and screen_name in ["dispatch","prep","report","district","office"]:
 		if screen_name=="dispatch" and is_instance_valid(view):
 			view.set_speed(0)
 		sim.save_game()
@@ -169,3 +169,33 @@ func collect_debug_buttons(node: Node,buttons: Array):
 			buttons.append({"text":node.text,"action":node.get_meta("qa_action",""),"x":origin.x,"y":origin.y,"w":end.x-origin.x,"h":end.y-origin.y})
 	for child in node.get_children():
 		collect_debug_buttons(child,buttons)
+
+const OFFICE=preload("res://scenes/Office.tscn")
+const SECTIONS=["Карта","Заявки","Бригады","План","Финансы"]
+var section=0
+
+func next_day():
+	if sim.next_day():
+		sim.save_game()
+		prep_tab=0
+		prep()
+
+func navigation(parent,active):
+	var bar=view.row(1)
+	for i in range(SECTIONS.size()):
+		var b=view.flat_button(SECTIONS[i],office.bind(i),0)
+		b.add_theme_font_size_override("font_size",11)
+		b.add_theme_color_override("font_color",GREEN if i==active else WHITE)
+		view.fill(b)
+		bar.add_child(b)
+	parent.add_child(bar)
+
+func office(index):
+	if index==0:
+		if sim.state.phase=="prep":
+			prep()
+		else:
+			dispatch_screen()
+		return
+	section=index
+	open_screen(OFFICE,"show_page","office")

@@ -29,7 +29,7 @@ func prep_header():
 	h.add_child(qa(icon_button("back",app.district),"prep_back_district"))
 	var title=column(1)
 	fill(title)
-	title.add_child(label("УК «УЮТ» · ДЕНЬ 01",10,GREEN))
+	title.add_child(label("УК «УЮТ» · ДЕНЬ "+str(int(sim.state.day))+"",10,GREEN))
 	title.add_child(label("Подготовка",21))
 	h.add_child(title)
 	var budget=column(3)
@@ -62,6 +62,7 @@ func prep():
 		crew_selector(root)
 	var list=scroll_content(root)
 	list.add_theme_constant_override("separation",10)
+	list.add_child(button("Управление компанией   ›",app.office.bind(2)))
 	if prep_tab==0:
 		crew_card(list,sim.state.crews[selected_crew])
 	elif prep_tab==1:

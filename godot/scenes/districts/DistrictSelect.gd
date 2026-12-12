@@ -2,16 +2,16 @@ extends "res://ui/Screen.gd"
 
 func district():
 	clear("district")
-	var area: Dictionary=sim.catalog.areas[0]
-	var group: Dictionary=area.groups[0]
-	header("Территория УК",area.name.to_upper()+" ОБЛАСТЬ · 01 / "+str(sim.catalog.areas.size()),app.menu)
+	var area: Dictionary=sim.catalog.areas[int(sim.state.region)]
+	var group: Dictionary=sim.group()
+	header("Территория УК",area.name.to_upper()+" ОБЛАСТЬ · "+str(int(sim.state.region)+1)+" / "+str(sim.catalog.areas.size()),app.menu)
 	var heading=row(10)
 	var title=column(2)
 	fill(title)
 	title.add_child(label(group.name+" район",26))
-	title.add_child(label("Первая смена · 08:00–16:00",12,MUTED))
+	title.add_child(label("День "+str(int(sim.state.day))+" · 08:00–16:00",12,MUTED))
 	heading.add_child(title)
-	var areas=flat_button("Области",area_list,82)
+	var areas=flat_button("Области",app.office.bind(3),82)
 	areas.add_theme_font_size_override("font_size",13)
 	heading.add_child(areas)
 	root.add_child(heading)
@@ -89,29 +89,3 @@ func fit_district():
 		city.center.y=maxf(city.center.y,city.size.y/(2.0*city.zoom))
 		city.clamp_camera()
 		city.queue_redraw()
-
-func area_list():
-	clear("areas")
-	header("Области","ТЕРРИТОРИИ ОБСЛУЖИВАНИЯ",app.district)
-	root.add_child(label("Доступна первая смена в Северной области. Остальные территории пока закрыты в тестовой версии.",13,MUTED))
-	var list=scroll_content(root)
-	list.add_theme_constant_override("separation",2)
-	for area in sim.catalog.areas:
-		var active=int(area.id)==0
-		var content=panel(list,Color("#1b3934") if active else Color("#14242f"),Color.TRANSPARENT,12)
-		var h=row(10)
-		var number=inline_label("%02d" % (int(area.id)+1),21,GREEN if active else Color("#647e8c"))
-		number.custom_minimum_size.x=30
-		h.add_child(number)
-		var name_box=column(2)
-		fill(name_box)
-		name_box.add_child(label(area.name,17,WHITE if active else MUTED))
-		var addresses=0
-		for district_group in area.groups:
-			addresses+=int(district_group.capacity)
-		name_box.add_child(label(str(area.groups.size())+" районов · "+str(addresses)+" адресов",11,MUTED))
-		h.add_child(name_box)
-		h.add_child(icon("check" if active else "lock",20))
-		content.add_child(h)
-		if active:
-			content.add_child(button("Открыть район",app.district,true,44))

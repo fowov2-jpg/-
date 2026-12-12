@@ -75,7 +75,7 @@ func dispatch_screen():
 	var h=row(8)
 	var left=column(0)
 	fill(left)
-	left.add_child(inline_label("СМЕНА 01 · "+sim.catalog.weather.label.to_upper()+" "+("%+d" % int(sim.catalog.weather.temperature))+"°",9,MUTED))
+	left.add_child(inline_label("СМЕНА "+str(int(sim.state.day))+" · "+sim.catalog.weather.label.to_upper()+" "+("%+d" % int(sim.catalog.weather.temperature))+"°",9,MUTED))
 	clock=inline_label("",23)
 	left.add_child(clock)
 	h.add_child(left)
@@ -133,7 +133,13 @@ func dispatch_screen():
 	call_summary.add_theme_font_size_override("font_size",13)
 	call_summary.add_theme_stylebox_override("normal",style(Color("#1a3540"),Color.TRANSPARENT,6,9))
 	call_summary.add_theme_constant_override("icon_max_width",18)
-	stack.add_child(call_summary)
+	map_holder.add_child(call_summary)
+	call_summary.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	call_summary.offset_left=8
+	call_summary.offset_top=64
+	call_summary.offset_right=284
+	call_summary.offset_bottom=108
+	call_summary.visible=true
 	var rack=row(4)
 	for cr in sim.state.crews:
 		var id=int(cr.id)
@@ -159,6 +165,7 @@ func dispatch_screen():
 		rack.add_child(b)
 		rack_buttons.append(b)
 	stack.add_child(rack)
+	app.navigation(stack,0)
 
 	call_sheet=bottom_sheet(map_holder,244)
 	var sheet=column(7)
@@ -317,6 +324,10 @@ func select_crew(id: int):
 	city.selected=id
 	# Busy crews remain selectable for following their actual assignment.
 	if not sim.state.calls.is_empty() and sim.state.crews[id].status in ["travel","inspection","repair"]:
+		for task in sim.state.calls:
+			if task.get("crew",-1)==id:
+				sim.focus(task)
+				break
 		call_open=true
 		request_map_layout(true)
 	refresh()
@@ -435,7 +446,7 @@ func refresh():
 			stage_time.text=""
 		else:
 			call_work.add_theme_color_override("font_color",MUTED)
-			call_work.text={"travel":"Б"+str(service+1)+" едет к объекту","inspection":"Проверка причины и подготовка","repair":c.work_label}.get(c.status,"")
+			call_work.text={"travel":"Б"+str(int(c.get("crew",service))+1)+" едет к объекту","inspection":"Проверка причины и подготовка","repair":c.work_label}.get(c.status,"")
 			stage_time.text=str(sim.stage_remaining(c))+" мин"
 			progress.value=100.0*clampf(1.0-float(sim.stage_remaining(c))/maxf(1.0,sim.stage_total(c)),0.0,1.0)
 	city.queue_redraw()

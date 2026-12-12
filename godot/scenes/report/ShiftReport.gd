@@ -2,7 +2,7 @@ extends "res://ui/Screen.gd"
 
 func report():
 	clear("report")
-	header("Смена завершена","ДЕНЬ 01  /  16:00",app.menu)
+	header("Смена завершена","ДЕНЬ "+str(int(sim.state.day))+"  /  16:00",app.menu)
 	var list=scroll_content(root)
 	list.add_theme_constant_override("separation",12)
 	var success=sim.state.results.filter(func(r):return r.success).size()
@@ -12,7 +12,7 @@ func report():
 	balance.add_child(label(money(sim.state.money),34,GREEN))
 	list.add_child(balance)
 	var result_row=row(12)
-	for pair in [[str(success)+" / "+str(sim.catalog.plan.size()),"Выполнено"],[str(on_time),"Без опозданий"],["+"+str(int(sim.state.points)),"Развитие"]]:
+	for pair in [[str(success)+" / "+str(sim.state.results.size()+sim.state.calls.size()),"Выполнено"],[str(on_time),"Без опозданий"],["+"+str(int(sim.state.points-sim.state.earned_before)),"Развитие"]]:
 		var stat=column(2)
 		fill(stat)
 		stat.add_child(label(pair[0],26,WHITE))
@@ -38,14 +38,17 @@ func report():
 		ledger_text(ledger,"Оплата заявок","—",MUTED)
 	ledger_row(ledger,"Ущерб по заявкам",-losses,GOLD)
 	ledger_row(ledger,"Расходы смены",-int(sim.catalog.expenses),MUTED)
-	# Exactly the same eligibility used by the simulation at the end of day.
-	if not sim.state.results.is_empty() and sim.state.calls.is_empty() and sim.state.results.all(func(r):return r.success and not r.late):
-		ledger_row(ledger,"Премия за надёжность",int(sim.catalog.reliable_reward.cash),GREEN)
+	if sim.state.bonus>0:
+		ledger_row(ledger,"Награды",int(sim.state.bonus),GREEN)
 	list.add_child(label("ЖУРНАЛ ЗАЯВОК",11,MUTED))
 	for result in sim.state.results:
 		result_row_view(list,result)
-	root.add_child(label("Первая смена завершена. Продолжение кампании пока недоступно.",12,MUTED))
-	root.add_child(button("В главное меню",app.menu,true,52))
+	root.add_child(label("Доверие %d%%   ·   В работе %d   ·   Баллы %d" % [sim.trust(),sim.state.calls.size(),sim.balance()],13,MUTED))
+	if sim.state.lost:
+		root.add_child(label("Компания закрыта. Недостаточно средств или доверия.",14,GOLD))
+		root.add_child(button("В главное меню",app.menu,true,52))
+	else:
+		root.add_child(button("День %d   →   Подготовить смену" % (sim.state.day+1),app.next_day,true,52))
 
 func plan_for(result: Dictionary) -> Dictionary:
 	for item in sim.catalog.plan:

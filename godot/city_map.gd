@@ -46,7 +46,7 @@ func setup(model):
 		parking_bays.append(vec(crew.point))
 	for icon_name in ["water","power","repair"]:
 		role_textures.append(load("res://assets/ui/"+icon_name+".svg"))
-	for id in sim.catalog.areas[0].groups[0].ids:
+	for id in sim.catalog.areas[int(sim.state.region)].groups[int(sim.state.district)].ids:
 		var h=sim.catalog.homes[int(id)]
 		district_points.append(Vector2(h.x,h.y))
 	center = vec(sim.state.crews[0].point) + Vector2(0,100)
@@ -163,9 +163,8 @@ func path_pose(path: Array,t: float) -> Dictionary:
 func pose(cr: Dictionary) -> Dictionary:
 	if cr.status == "returning":
 		return path_pose(cr.return_path,1.0-(cr.return_remaining-fraction)/cr.return_total)
-	if not sim.state.calls.is_empty():
-		var c: Dictionary = sim.state.calls[0]
-		if cr.service == c.service:
+	for c in sim.state.calls:
+		if cr.id == c.get("crew",c.service) and c.status!="new":
 			if cr.status == "travel":
 				return path_pose(c.out,1.0-(c.remaining-fraction)/c.total)
 			if cr.status in ["inspection","repair"]:
@@ -358,7 +357,7 @@ func address_obstacles(units: Array) -> Dictionary:
 		elif call.status=="travel":
 			append_address_route(segments,Motion.tail(cached_curve(call.out),1.0-(call.remaining-fraction)/maxf(1.0,call.total)))
 		if call.status in ["inspection","repair"]:
-			var parked=project(pose(sim.state.crews[int(call.service)]).point)
+			var parked=project(pose(sim.state.crews[int(call.get("crew",call.service))]).point)
 			rects.append(Rect2(parked,point-parked).abs().grow(22))
 	for crew in sim.state.crews:
 		if crew.status=="returning":
@@ -455,7 +454,7 @@ func _draw():
 			var p=project(Vector2(home.x,home.y))
 			draw_circle(p,5.5,Color("#16342d"))
 			draw_circle(p,3.5,Color("#9ce6b9"))
-		var g=sim.catalog.areas[0].groups[0]
+		var g=sim.catalog.areas[int(sim.state.region)].groups[int(sim.state.district)]
 		caption_at(project(Vector2(g.x,g.y)),g.name.to_upper()+" · "+str(sim.state.houses.size())+"/"+str(int(g.capacity)),Color("#a7e6bc"))
 		return
 	for house in sim.state.houses:
@@ -488,7 +487,7 @@ func _draw():
 		draw_unit(unit)
 	for call in sim.state.calls:
 		if call.status in ["inspection","repair"]:
-			Worksite.draw_site(self,sim.state.crews[int(call.service)],call)
+			Worksite.draw_site(self,sim.state.crews[int(call.get("crew",call.service))],call)
 	for unit in units:
 		draw_unit_caption(unit)
 func tap(p: Vector2):
@@ -497,6 +496,7 @@ func tap(p: Vector2):
 	if selected>=0:
 		for c in sim.state.calls:
 			if p.distance_to(project(vec(c.point)))<25:
+				sim.focus(c)
 				incident_selected.emit()
 				return
 	var units=unit_layout()
@@ -506,6 +506,7 @@ func tap(p: Vector2):
 			return
 	for c in sim.state.calls:
 		if p.distance_to(project(vec(c.point)))<25:
+			sim.focus(c)
 			incident_selected.emit()
 			return
 	var nearest=-1
