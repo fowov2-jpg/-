@@ -43,7 +43,7 @@ func prep_header():
 	root.add_child(h)
 
 func select_prep_tab(n: int):
-	prep_tab=clampi(n,0,2)
+	prep_tab=clampi(n,0,3)
 	app.prep_tab=prep_tab
 	editor_crew=-1
 	pending_notice=""
@@ -51,19 +51,42 @@ func select_prep_tab(n: int):
 
 func prep():
 	compact_root()
-	prep_header()
-	var tabs=row(2)
-	for i in range(3):
-		var b=qa(tab_button(["Экипажи","Персонал","Материалы"][i],select_prep_tab.bind(i),i==prep_tab),"prep_tab_"+str(i))
-		fill(b)
-		tabs.add_child(b)
+	topbar("Подготовка к смене",app.district)
+	var tabs=row(3)
+	for i in [0,3,1,2]:
+		var b=icon_tab(["Экипажи","Люди","Материалы","Гараж"][i],["people","people","box","car"][i],select_prep_tab.bind(i),i==prep_tab)
+		tabs.add_child(qa(b,"prep_tab_"+str(i)))
 	root.add_child(tabs)
-	if prep_tab==0:
-		crew_selector(root)
 	var list=scroll_content(root)
-	list.add_theme_constant_override("separation",10)
-	list.add_child(button("Управление компанией   ›",app.office.bind(2)))
+	list.add_theme_constant_override("separation",7)
 	if prep_tab==0:
+		var heading=row()
+		var caption=bold("МОИ ЭКИПАЖИ",13)
+		fill(caption)
+		heading.add_child(caption)
+		var count=sim.state.crews.filter(func(cr):return readiness(cr).is_empty()).size()
+		heading.add_child(inline_label("%d из %d готовы" % [count,sim.state.crews.size()],12,GREEN))
+		list.add_child(heading)
+		for cr in sim.state.crews:
+			var issue=readiness(cr)
+			var ok=issue.is_empty()
+			var msg="Готов к выезду" if ok else issue
+			if cr.status!="idle":
+				msg=STATUS[cr.status]
+			var card=crew_tile(cr,open_staff_editor.bind(int(cr.id),-1),msg,ok)
+			list.add_child(qa(card,"prep_edit_crew_"+str(int(cr.id))))
+		var supplies=panel(list,PANEL,LINE,10)
+		supplies.add_child(bold("ОСНАЩЕНИЕ И МАТЕРИАЛЫ",12))
+		for service in range(3):
+			var line=row(6)
+			line.add_child(service_icon(service,22))
+			var meter_box=column(1)
+			fill(meter_box)
+			meter(meter_box,ROLE_SHORT[service],minf(100,sim.state.stock[service]*2.5),COLORS[service])
+			line.add_child(meter_box)
+			supplies.add_child(line)
+	elif prep_tab==3:
+		crew_selector(list)
 		crew_card(list,sim.state.crews[selected_crew])
 	elif prep_tab==1:
 		var heading=row(8)
@@ -88,6 +111,7 @@ func prep():
 		list.add_child(heading)
 		for service in range(3):
 			material_card(list,service)
+	list.add_child(button("Управление компанией   ›",app.office.bind(2)))
 	show_notice(root)
 	var start_problem=start_reason()
 	var ready_count=0
@@ -101,6 +125,7 @@ func prep():
 	fill(text)
 	status.add_child(text)
 	root.add_child(status)
+	status.visible=not all_ready
 	var start=qa(button("Начать смену",app.start_game,true,50),"prep_start_shift")
 	start.disabled=not start_problem.is_empty()
 	root.add_child(start)
@@ -139,6 +164,7 @@ func crew_selector(parent: Container, editing=false):
 
 func choose_crew(id: int):
 	selected_crew=id
+	prep_tab=3
 	pending_notice=""
 	prep()
 

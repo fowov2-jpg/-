@@ -239,6 +239,11 @@ func dispatch(id:int):
 		c.remaining=c.total
 	return true
 
+func return_crew(c,cr):
+	cr.north_home=c.home
+	cr.north_end=1.0-c.remaining/maxf(1,c.total) if cr.status=="travel" else 1.0
+	super.return_crew(c,cr)
+
 func complete(c:Dictionary,success:bool):
 	var step=int(c.get("step",0))+1
 	if success and step<catalog.scenarios[c.kind].work.size():

@@ -6,7 +6,7 @@ var settings_notice: Label
 func menu():
 	load_display_settings()
 	clear("menu")
-	var cover=image(load("res://assets/campaign-cover.png"),0,0,true)
+	var cover=image(load("res://assets/north/yard.png"),0,0,true)
 	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(cover)
 	move_child(cover,1)
@@ -18,46 +18,49 @@ func menu():
 	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var shader=Shader.new()
-	shader.code="shader_type canvas_item; void fragment(){ float top=1.0-smoothstep(0.0,0.31,UV.y); float bottom=smoothstep(0.51,0.98,UV.y); COLOR=vec4(0.025,0.055,0.085,clamp(0.08+0.79*top+0.91*bottom,0.0,0.98)); }"
+	shader.code="shader_type canvas_item; void fragment(){ float top=1.0-smoothstep(0.0,0.31,UV.y); float bottom=smoothstep(0.51,0.98,UV.y); COLOR=vec4(0.025,0.055,0.085,clamp(0.02+0.42*top+0.86*bottom,0.0,0.98)); }"
 	var mat=ShaderMaterial.new()
 	mat.shader=shader
 	fade.material=mat
 	add_child(fade)
 	move_child(fade,2)
-	root.offset_left=26
-	root.offset_right=-26
-	root.offset_top=38
-	root.offset_bottom=-24
+	root.offset_left=20
+	root.offset_right=-20
+	root.offset_top=24
+	root.offset_bottom=-28
 	root.add_theme_constant_override("separation",10)
-	var brand=row(12)
-	brand.add_child(icon("home",40))
-	var brand_text=column(2)
-	fill(brand_text)
-	brand_text.add_child(inline_label("УПРАВДОМ",34))
-	brand_text.add_child(inline_label("КОММУНАЛЬНАЯ СЛУЖБА «УЮТ»",10,GREEN))
-	brand.add_child(brand_text)
+	var upper=Control.new()
+	upper.custom_minimum_size.y=43
+	root.add_child(upper)
+	var brand=column(-3)
 	root.add_child(brand)
+	brand.add_child(glyph("leaf",104))
+	var title=bold("УПРАВДОМ",47,WHITE,true)
+	title.add_theme_font_override("font",HEAVY)
+	title.add_theme_color_override("font_shadow_color",Color("#000f20"))
+	title.add_theme_constant_override("shadow_offset_y",4)
+	brand.add_child(title)
+	brand.add_child(bold("У П Р А В Л Я Ю Щ А Я   К О М П А Н И Я",12,WHITE,true))
 	stretch(root)
 	var saved=FileAccess.file_exists(Shift.SAVE_PATH)
-	if saved and sim.restore():
-		var summary=label("ДЕНЬ %d    /    %s район    /    %s" % [sim.state.day,sim.group().name,money(sim.state.money)],13,WHITE)
-		summary.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		root.add_child(summary)
-		root.add_child(button("Продолжить",app.load_game,true,56))
+	var can_load=saved and sim.restore()
+	if can_load:
+		root.add_child(bold("День %d   ·   %s   ·   %s" % [sim.state.day,sim.group().name,money(sim.state.money)],12,WHITE,true))
 	elif saved:
-		root.add_child(label("Сохранение не читается. В настройках можно загрузить копию.",13,GOLD))
-	var start=button("Новая игра",confirm_new if saved else app.new_game,not saved,52)
-	start.add_theme_font_size_override("font_size",17)
+		root.add_child(label("Сохранение не читается. Проверьте копию в настройках.",13,GOLD))
+	var start=action_icon(button("Новая игра",confirm_new if saved else app.new_game,true,62),"play")
+	start.add_theme_font_size_override("font_size",20)
 	root.add_child(start)
-	var options=button("Настройки",app.settings,false,46)
-	options.add_theme_font_size_override("font_size",14)
-	options.add_theme_stylebox_override("normal",style(Color("#101e29a0"),Color.TRANSPARENT,8,10))
-	options.add_theme_color_override("font_color",MUTED)
-	root.add_child(options)
-	root.add_child(flat_button("Об игре",about))
-	var edition=label("УПРАВДОМ   /   КАРЬЕРА   ·   1.0 БЕТА",10,Color("#7f98a8"))
-	edition.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	root.add_child(edition)
+	var resume=action_icon(button("Продолжить",app.load_game,false,58),"save")
+	resume.disabled=not can_load
+	var settings_btn=action_icon(button("Настройки",app.settings,false,58),"gear")
+	for btn in [resume,settings_btn]:
+		btn.text=btn.text.to_upper()
+		btn.add_theme_font_size_override("font_size",17)
+		for mode in ["normal","disabled"]:
+			btn.add_theme_stylebox_override(mode,style(Color("#0b293df5"),Color("#305368"),11,12))
+		btn.add_theme_color_override("font_disabled_color",MUTED)
+		root.add_child(btn)
 
 func load_display_settings():
 	var config=ConfigFile.new()
@@ -78,6 +81,7 @@ func set_frame_rate(frames: int):
 func settings():
 	clear("settings")
 	header("Настройки","УПРАВДОМ",app.menu)
+	root.add_child(flat_button("Об игре",about))
 	var p=panel(root,PANEL,Color.TRANSPARENT,18)
 	p.add_child(label("Плавность движения",23))
 	p.add_child(label("Частота кадров",12,MUTED))

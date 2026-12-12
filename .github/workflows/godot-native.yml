@@ -8,6 +8,7 @@ on:
       - feature/godot-dev5-dispatch-quality-2026-12-12
       - feature/godot-dev6-crew-and-city-2026-12-12
       - feature/upravdom-career-1
+      - feature/upravdom-north
   workflow_dispatch:
 permissions:
   contents: read
@@ -89,6 +90,14 @@ jobs:
           XDG_DATA_HOME="$(mktemp -d)" GODOT_SCREEN_DIR="$PWD/native-screens/standard" xvfb-run -a godot --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 360x800 --script res://tests/visual.gd 2>&1 | tee godot-visual-standard.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-visual-standard.log; then exit 1; fi
           test -s native-screens/standard/04-dispatch.png
+      - name: Test North dispatch and capture screens
+        run: |
+          set -o pipefail
+          mkdir -p native-screens/north
+          XDG_DATA_HOME="$(mktemp -d)" GODOT_SCREEN_DIR="$PWD/native-screens/north" xvfb-run -a godot --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 412x892 --script res://tests/north.gd 2>&1 | tee godot-north.log
+          grep -q "NORTH FLOW 0 failures" godot-north.log
+          if grep -E 'SCRIPT ERROR|ERROR:' godot-north.log; then exit 1; fi
+          test -s native-screens/north/07-leak.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -130,7 +139,7 @@ jobs:
           test -s build/Upravdom-Godot-Test.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs build/Upravdom-Godot-Test.apk | tee build/SIGNATURE.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Upravdom-Godot-Test.apk > build/APK-METADATA.txt
-          grep -F "package: name='ru.uyut.upravdom.godotpreview' versionCode='10007' versionName='1.0-career-beta.1'" build/APK-METADATA.txt
+          grep -F "package: name='ru.uyut.upravdom.godotpreview' versionCode='10008' versionName='1.0-north-beta.2'" build/APK-METADATA.txt
           grep -F "application-label:'Управдом'" build/APK-METADATA.txt
           if grep -F 'android.permission.INTERNET' build/APK-METADATA.txt; then exit 1; fi
           python3 - <<'PY'

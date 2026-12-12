@@ -6,6 +6,8 @@ const MENU = preload("res://scenes/menu/MainMenu.tscn")
 const DISTRICT = preload("res://scenes/districts/DistrictSelect.tscn")
 const PREP = preload("res://scenes/prep/ShiftPreparation.tscn")
 const DISPATCH = preload("res://scenes/dispatch/Dispatch.tscn")
+const NORTH=preload("res://scenes/dispatch/North.tscn")
+var classic_map=false
 const REPORT = preload("res://scenes/report/ShiftReport.tscn")
 const WHITE=UI.WHITE
 const GREEN=UI.GREEN
@@ -32,6 +34,8 @@ func _ready():
 	sim = Shift.new(raw)
 	var t = Theme.new()
 	t.default_font_size = 14
+	t.default_font=preload("res://assets/north/OpenSans-Regular.ttf")
+	t.set_font("font","Button",UI.BOLD)
 	t.set_color("font_color","Label",WHITE)
 	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
 		t.set_color(key,"Button",WHITE)
@@ -84,7 +88,11 @@ func prep():
 func report():
 	open_screen(REPORT,"report","report")
 func dispatch_screen():
-	open_screen(DISPATCH,"dispatch_screen","dispatch")
+	var north=not classic_map and sim.state.region==0 and sim.state.district==0
+	open_screen(NORTH if north else DISPATCH,"dispatch_screen","dispatch")
+func change_map():
+	classic_map=not classic_map
+	dispatch_screen()
 func new_game():
 	sim.reset()
 	prep_tab=0

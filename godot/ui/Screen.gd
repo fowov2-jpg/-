@@ -1,16 +1,19 @@
 extends Control
 const Shift = preload("res://shift.gd")
 const CityMap = preload("res://city_map.gd")
-const BG = Color("#0f1b25")
-const PANEL = Color("#1a2c37")
-const LINE = Color("#344e58")
-const GREEN = Color("#6bd6a4")
-const MUTED = Color("#9cb1bf")
-const WHITE = Color("#e8f0f3")
+const BG = Color("#031522")
+const PANEL = Color("#0a2738")
+const LINE = Color("#1c4559")
+const GREEN = Color("#00f49a")
+const MUTED = Color("#a2bcd0")
+const WHITE = Color("#f3f9ff")
 const GOLD = Color("#efc374")
 const COLORS = [Color("#61bce9"),Color("#eac477"),Color("#72cf9d")]
 const ROLE_SHORT = ["Сантехника","Электрика","Ремонт"]
 const STATUS = {"idle":"Готова","travel":"В пути","inspection":"Осмотр","repair":"Работы","returning":"На базу"}
+const BOLD=preload("res://assets/north/OpenSans-Bold.ttf")
+const HEAVY=preload("res://assets/north/OpenSans-ExtraBold.ttf")
+const DARK=Color("#001c22")
 var sim
 var app
 var root: VBoxContainer
@@ -58,9 +61,19 @@ func button(text: String, cb: Callable, primary=false, height=44) -> Button:
 	# finishes dispatching the current touch and its emulated mouse event.
 	b.pressed.connect(cb,CONNECT_DEFERRED)
 	if primary:
-		b.add_theme_stylebox_override("normal",style(Color("#267854"),Color.TRANSPARENT,7,10))
-		b.add_theme_stylebox_override("hover",style(Color("#328960"),Color.TRANSPARENT,7,10))
-		b.add_theme_stylebox_override("pressed",style(Color("#215940"),Color.TRANSPARENT,7,10))
+		var face=style(Color("#05ef99"),Color("#56ffc5"),11,8)
+		face.shadow_color=Color("#00f29742")
+		face.shadow_size=7
+		face.border_width_bottom=3
+		face.border_color=Color("#00cb8d")
+		b.add_theme_stylebox_override("normal",face)
+		b.add_theme_stylebox_override("hover",style(Color("#47ffb3"),GREEN,11,8))
+		b.add_theme_stylebox_override("pressed",style(Color("#00bf85"),GREEN,11,8))
+		for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color","icon_normal_color","icon_hover_color","icon_pressed_color","icon_focus_color"]:
+			b.add_theme_color_override(key,DARK)
+		b.add_theme_font_override("font",HEAVY)
+		b.add_theme_font_size_override("font_size",16)
+		b.text=b.text.to_upper()
 	return b
 
 func flat_button(text: String, cb: Callable, width=44) -> Button:
@@ -222,8 +235,8 @@ func attach(model, controller):
 	sim=model
 	app=controller
 	heading_font=FontVariation.new()
-	heading_font.base_font=ThemeDB.fallback_font
-	heading_font.variation_embolden=0.35
+	heading_font.base_font=BOLD
+	heading_font.variation_embolden=0.0
 
 func crew_strip(parent,strip):
 	if strip.get_child_count()<=3:
@@ -236,3 +249,118 @@ func crew_strip(parent,strip):
 		child.custom_minimum_size.x=102
 	scroll.add_child(strip)
 	parent.add_child(scroll)
+
+func glyph(key,dim=20,tint=WHITE):
+	var tex=image(load("res://assets/north/"+key+".svg"),dim,dim)
+	tex.modulate=tint
+	return tex
+
+func bold(txt,px=14,tint=WHITE,centered=false):
+	var l=label(txt,px,tint)
+	l.add_theme_font_override("font",BOLD)
+	if centered:
+		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+func action_icon(b,key):
+	b.icon=load("res://assets/north/"+key+".svg")
+	b.expand_icon=true
+	b.add_theme_constant_override("icon_max_width",22)
+	b.add_theme_constant_override("h_separation",12)
+	b.icon_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	return b
+
+func topbar(txt,back):
+	var line=row(4)
+	line.add_child(icon_button("back",back))
+	var title=bold(txt.to_upper(),16,WHITE,true)
+	fill(title)
+	line.add_child(title)
+	var space=Control.new()
+	space.custom_minimum_size.x=44
+	line.add_child(space)
+	root.add_child(line)
+	return line
+
+func crop(texture,rect):
+	var a=AtlasTexture.new()
+	a.atlas=texture
+	a.region=rect
+	a.filter_clip=true
+	return a
+
+func event_art(index:int):
+	return crop(load("res://assets/north/events.png"),Rect2(2+768*(index%2),2+512*floori(index/2.0),764,508))
+
+func ride(cr):
+	var m=sim.model_of(sim.state.vehicles[int(cr.vehicle)])
+	var i=0 if "uaz" in m.id else 1
+	if m.get("kind")=="tipper":
+		i=2
+	elif m.get("kind")=="lift":
+		i=3
+	elif not ("uaz" in m.id or "gazelle" in m.id):
+		return art(cr.vehicle)
+	return crop(preload("res://assets/north/trucks.png"),Rect2(768*(i%2),512*floori(i/2.0),768,512))
+
+func crew_name(cr):
+	var m=sim.model_of(sim.state.vehicles[int(cr.vehicle)])
+	return "АВР-%02d  ·  %s" % [cr.id+1,m.name.split(",")[0]]
+
+func crew_tile(cr,cb,detail,accent=true,compact=false):
+	var b=button("",cb,false,78 if compact else 94)
+	var edge=style(Color("#07363a") if accent else PANEL,GREEN if accent else LINE,10,0)
+	if accent:
+		edge.border_width_left=4
+		edge.shadow_color=Color("#00ed9630")
+		edge.shadow_size=4
+	b.add_theme_stylebox_override("normal",edge)
+	var box=row(7)
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.offset_left=9
+	box.offset_right=-9
+	box.offset_top=5
+	box.offset_bottom=-5
+	b.add_child(box)
+	box.add_child(image(ride(cr),83 if compact else 96,54))
+	var info=column(1)
+	fill(info)
+	box.add_child(info)
+	var title=bold(crew_name(cr),13)
+	title.autowrap_mode=TextServer.AUTOWRAP_OFF
+	title.clip_text=true
+	info.add_child(title)
+	info.add_child(label(["Сантехническая бригада","Электромонтажная служба","Ремонтная бригада"][int(cr.service)],11,MUTED))
+	if not compact:
+		var people=row(4)
+		for id in cr.members:
+			people.add_child(portrait(id,20,23))
+		info.add_child(people)
+	info.add_child(bold(detail,11,GREEN if accent else MUTED))
+	info.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	box.add_child(icon("check" if accent else "chevron",19))
+	passthrough(box)
+	return b
+
+func passthrough(c):
+	c.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	for child in c.get_children():
+		if child is Control:
+			passthrough(child)
+
+func icon_tab(txt,key,cb,active):
+	var b=flat_button("",cb,0)
+	fill(b)
+	b.custom_minimum_size.y=53
+	var face=style(Color("#064337") if active else Color("#082232"),GREEN if active else LINE,7,1)
+	face.border_width_bottom=3 if active else 1
+	b.add_theme_stylebox_override("normal",face)
+	var stack=column(3)
+	b.add_child(stack)
+	stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stack.alignment=BoxContainer.ALIGNMENT_CENTER
+	stack.add_child(glyph(key,19,GREEN if active else MUTED))
+	stack.add_child(bold(txt,10,WHITE if active else MUTED,true))
+	passthrough(stack)
+	b.tooltip_text=txt
+	return b

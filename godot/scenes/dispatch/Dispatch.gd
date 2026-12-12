@@ -123,6 +123,8 @@ func dispatch_screen():
 	map_tools.add_child(icon_button("plus",func():city.change_zoom(1.25,city.size/2)))
 	map_tools.add_child(icon_button("minus",func():city.change_zoom(0.8,city.size/2)))
 	map_tools.add_child(icon_button("center",func():city.fit_dispatch()))
+	if sim.state.region==0 and sim.state.district==0:
+		map_tools.add_child(icon_button("base",app.change_map))
 
 	# The compact dock always names the active task and each crew's real phase.
 	var stack=panel(root,Color("#10232d"),Color.TRANSPARENT,5)

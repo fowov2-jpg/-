@@ -69,7 +69,7 @@ func click_button(text: String):
 		return
 	await click_at(found.get_global_rect().get_center())
 func find_button(node: Node,text: String):
-	if node is Button and node.text==text and node.is_visible_in_tree():
+	if node is Button and node.text.to_lower()==text.to_lower() and node.is_visible_in_tree():
 		return node
 	for child in node.get_children():
 		var found=find_button(child,text)
@@ -257,7 +257,7 @@ func run():
 	await capture("02-areas")
 	game.district()
 	await settle()
-	await click_button("Подготовить смену")
+	await click_button("Перейти к подготовке")
 	check(game.screen_name=="prep","Preparation button failed")
 	if not failures.is_empty():
 		quit(1)
@@ -304,6 +304,7 @@ func run():
 	await capture("03-materials")
 	game.select_prep_tab(0)
 	await settle()
+	game.classic_map=true
 	await click_button("Начать смену")
 	check(game.screen_name=="dispatch","Start shift button failed")
 	await settle()

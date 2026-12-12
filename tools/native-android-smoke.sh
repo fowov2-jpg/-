@@ -292,9 +292,9 @@ def launch(name):
 adb('shell', 'am', 'force-stop', package)
 prepare_emulator()
 menu = launch('01-menu')
-district = tap(menu, text='Новая игра', next_screen='district')
+district = tap(menu, text='НОВАЯ ИГРА', next_screen='district')
 capture('02-district', district)
-prep = tap(district, text='Подготовить смену', next_screen='prep')
+prep = tap(district, text='ПЕРЕЙТИ К ПОДГОТОВКЕ', next_screen='prep')
 capture('03-preparation', prep)
 editor = tap(prep, action='prep_edit_crew_0', next_screen='prep')
 capture('03a-crew-editor', editor)
@@ -304,15 +304,15 @@ saved = read_saved_roster('03b-crew-incomplete', incomplete)
 assert saved['crews'][0]['members'] == [1], 'Removal did not persist the incomplete first crew'
 blocked = tap(incomplete, action='prep_close_editor', next_screen='prep')
 capture('03bb-preparation-blocked', blocked)
-assert not any(button['text'] == 'Начать смену' for button in blocked['buttons']), 'Incomplete roster still exposes an enabled start button'
+assert not any(button['text'] == 'НАЧАТЬ СМЕНУ' for button in blocked['buttons']), 'Incomplete roster still exposes an enabled start button'
 root.joinpath('prep-pre-restart-system-logcat.txt').write_text(adb('logcat', '-d', '-v', 'threadtime')+'\n')
 force_stop()
 prep_menu = launch('03c-prep-relaunched-menu')
-restored_prep = tap(prep_menu, text='Продолжить', next_screen='prep')
+restored_prep = tap(prep_menu, text='ПРОДОЛЖИТЬ', next_screen='prep')
 capture('03d-restored-preparation', restored_prep)
 saved = read_saved_roster('03d-restored-preparation', restored_prep)
 assert saved['crews'][0]['members'] == [1], 'Continue changed the saved incomplete roster'
-assert not any(button['text'] == 'Начать смену' for button in restored_prep['buttons']), 'Restored incomplete crew can start the shift'
+assert not any(button['text'] == 'НАЧАТЬ СМЕНУ' for button in restored_prep['buttons']), 'Restored incomplete crew can start the shift'
 editor = tap(restored_prep, action='prep_edit_crew_0', next_screen='prep')
 assigned = tap(editor, action='prep_assign_employee_0_crew_0', next_screen='prep')
 capture('03e-crew-assigned', assigned)
@@ -322,7 +322,7 @@ if any(button.get('action') == 'prep_close_editor' for button in assigned['butto
     prep = tap(assigned, action='prep_close_editor', next_screen='prep')
 else:
     prep = assigned
-dispatch = tap(prep, text='Начать смену', next_screen='dispatch')
+dispatch = tap(prep, text='НАЧАТЬ СМЕНУ', next_screen='dispatch')
 dispatch_image = capture('04-dispatch', dispatch)
 tap(dispatch, prefix=call_title)
 incident_image = capture('05-incident')
@@ -332,7 +332,7 @@ root.joinpath('pre-restart-system-logcat.txt').write_text(adb('logcat', '-d', '-
 # begin() has saved the active shift. Force-stop discards the in-memory game.
 force_stop()
 menu = launch('06-relaunched-menu')
-restored = tap(menu, text='Продолжить', next_screen='dispatch')
+restored = tap(menu, text='ПРОДОЛЖИТЬ', next_screen='dispatch')
 restored_image = capture('07-restored-dispatch', restored)
 tap(restored, prefix=call_title)
 restored_incident = capture('08-restored-incident')
