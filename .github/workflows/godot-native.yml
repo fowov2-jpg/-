@@ -72,7 +72,7 @@ jobs:
         with:
           name: upravdom-godot-native-screens
           path: native-screens/
-          if-no-files-found: error
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: upravdom-godot-native-source

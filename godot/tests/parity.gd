@@ -27,8 +27,32 @@ func route_ok(path: Array) -> bool:
 		elif not axis(p.y,874,[0,434]):
 			return false
 	return true
+# Godot JSON restores integers as floating-point numbers. Compare the
+# semantic tree, not its serialized formatting; preserve sub-cent precision.
+func equal_value(a,b) -> bool:
+	var ta=typeof(a)
+	var tb=typeof(b)
+	if ta in [TYPE_INT,TYPE_FLOAT] and tb in [TYPE_INT,TYPE_FLOAT]:
+		return absf(float(a)-float(b))<=0.00000001
+	if ta!=tb:
+		return false
+	if a is Dictionary:
+		if a.size()!=b.size():
+			return false
+		for k in a:
+			if not b.has(k) or not equal_value(a[k],b[k]):
+				return false
+		return true
+	if a is Array:
+		if a.size()!=b.size():
+			return false
+		for i in range(a.size()):
+			if not equal_value(a[i],b[i]):
+				return false
+		return true
+	return a==b
 func equal_state(a: Dictionary,b: Dictionary) -> bool:
-	return JSON.stringify(a)==JSON.stringify(b)
+	return equal_value(a,b)
 func roundtrip(sim,data) -> bool:
 	if not sim.save_game(SAVE):
 		return false
@@ -62,7 +86,12 @@ func _initialize():
 			check(sim.dispatch(id)==loaded.dispatch(id),"Assignment diverged after restore")
 		sim.tick()
 		loaded.tick()
-		check(equal_state(sim.state,loaded.state),"Replay diverged at minute "+str(sim.state.minute))
+		if not equal_state(sim.state,loaded.state):
+			if not failures.any(func(msg):return msg.begins_with("Replay diverged")):
+				for key in sim.state:
+					if not equal_value(sim.state[key],loaded.state.get(key)):
+						print("Replay difference in ",key,": ",JSON.stringify(sim.state[key])," / ",JSON.stringify(loaded.state.get(key)))
+				failures.append("Replay diverged at minute "+str(sim.state.minute))
 		if not saw_repair and not sim.state.calls.is_empty() and sim.state.calls[0].status=="repair":
 			saw_repair=true
 			check(roundtrip(sim,data),"Save during repair lost state")

@@ -150,7 +150,7 @@ func save_game(path: String=SAVE_PATH) -> bool:
 	var file = FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if file == null:
 		return false
-	file.store_string(JSON.stringify(state))
+	file.store_string(JSON.stringify(state,"",true,true))
 	file.close()
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(path+".tmp"),ProjectSettings.globalize_path(path)) == OK
 func restore(path: String=SAVE_PATH) -> bool:
