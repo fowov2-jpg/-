@@ -162,6 +162,9 @@ func run():
 			game.view.call_open=true
 			game.refresh()
 			await capture("05-repair")
+			game.sim.tick()
+			game.sim.tick()
+			game.refresh()
 			game.view.close_call()
 			game.city.focus_unit(1)
 			await capture("05-worksite-closeup")

@@ -173,7 +173,10 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -memory 2048 -noaudio -no-boot-anim -camera-back none -no-snapshot
+          # ANGLE avoids the legacy SwiftShader GLES shader-link failure:
+          # https://github.com/godotengine/godot/issues/109550
+          # Supported modes: https://developer.android.com/studio/run/emulator-acceleration
+          emulator-options: -no-window -gpu swangle -memory 2048 -noaudio -no-boot-anim -camera-back none -no-snapshot
           script: bash tools/native-android-smoke.sh build/Upravdom-Godot-Test.apk
       - uses: actions/upload-artifact@v4
         if: always()

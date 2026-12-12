@@ -26,6 +26,8 @@ sha256sum "$native_apk" > "$native_evidence/APK-SHA256.txt"
 adb wait-for-device
 # This script starts a new test game. Do not run that sequence on a user's phone.
 test "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1
+# AOSP's first-use immersive tutorial must not intercept the game's test taps.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell getprop ro.build.version.sdk > "$native_evidence/android-api.txt"
 adb shell getprop ro.product.cpu.abi > "$native_evidence/android-abi.txt"
 adb shell wm size > "$native_evidence/display-size.txt"

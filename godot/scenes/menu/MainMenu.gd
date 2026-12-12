@@ -36,10 +36,6 @@ func menu():
 	stretch(root)
 	var start=button("Новая игра",app.new_game,true,58)
 	start.add_theme_font_size_override("font_size",18)
-	start.icon=load("res://assets/ui/chevron.svg")
-	start.icon_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-	start.expand_icon=true
-	start.add_theme_constant_override("icon_max_width",18)
 	root.add_child(start)
 	var resume=button("Продолжить",app.load_game,false,54)
 	resume.add_theme_font_size_override("font_size",17)

@@ -4,7 +4,7 @@ func district():
 	clear("district")
 	var area: Dictionary=sim.catalog.areas[0]
 	var group: Dictionary=area.groups[0]
-	header("Территория УК",area.name.to_upper()+"  /  01",app.menu)
+	header("Территория УК",area.name.to_upper()+" ОБЛАСТЬ · 01 / "+str(sim.catalog.areas.size()),app.menu)
 	var heading=row(10)
 	var title=column(2)
 	fill(title)
@@ -83,7 +83,12 @@ func district():
 
 func fit_district():
 	if is_instance_valid(city):
-		city.fit_area()
+		city.fit_points(city.district_points,40)
+		# This northern district touches the authored city's edge. Keep its
+		# complete boundary in view without an empty strip above the city.
+		city.center.y=maxf(city.center.y,city.size.y/(2.0*city.zoom))
+		city.clamp_camera()
+		city.queue_redraw()
 
 func area_list():
 	clear("areas")

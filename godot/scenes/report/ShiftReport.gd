@@ -4,7 +4,7 @@ func report():
 	clear("report")
 	header("Смена завершена","ДЕНЬ 01  /  16:00",app.menu)
 	var list=scroll_content(root)
-	list.add_theme_constant_override("separation",16)
+	list.add_theme_constant_override("separation",12)
 	var success=sim.state.results.filter(func(r):return r.success).size()
 	var on_time=sim.state.results.filter(func(r):return r.success and not r.late).size()
 	var balance=column(2)
@@ -12,7 +12,7 @@ func report():
 	balance.add_child(label(money(sim.state.money),34,GREEN))
 	list.add_child(balance)
 	var result_row=row(12)
-	for pair in [[str(success)+" / "+str(sim.catalog.plan.size()),"Заявки выполнены"],[str(on_time),"Без опозданий"],["+"+str(int(sim.state.points)),"Развитие"]]:
+	for pair in [[str(success)+" / "+str(sim.catalog.plan.size()),"Выполнено"],[str(on_time),"Без опозданий"],["+"+str(int(sim.state.points)),"Развитие"]]:
 		var stat=column(2)
 		fill(stat)
 		stat.add_child(label(pair[0],26,WHITE))

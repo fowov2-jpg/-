@@ -29,10 +29,11 @@ func prep():
 		fill(b)
 		tabs.add_child(b)
 	root.add_child(tabs)
+	if prep_tab==0:
+		crew_selector(root)
 	var list=scroll_content(root)
 	list.add_theme_constant_override("separation",12)
 	if prep_tab==0:
-		crew_selector(list)
 		crew_card(list,sim.state.crews[selected_crew])
 	elif prep_tab==1:
 		var h=row()
@@ -45,7 +46,7 @@ func prep():
 			person_card(list,p)
 	else:
 		list.add_child(label("Склад материалов",18))
-		list.add_child(label("Комплекты расходуются при прибытии бригады на объект.",12,MUTED))
+		list.add_child(label("Запас каждой службы — до 200 комплектов.",12,MUTED))
 		for service in range(3):
 			material_card(list,service)
 	var ready_count=0
@@ -175,8 +176,8 @@ func crew_card(list: Container, cr: Dictionary):
 		fill(c)
 		c.add_child(label(person.name,16))
 		c.add_child(label(sim.catalog.roles[int(person.service)]+" · ур. "+str(int(person.level))+"/5",12,COLORS[id]))
+		c.add_child(label("Усталость "+str(int(person.fatigue))+"%",11,MUTED if person.fatigue<=30 else GOLD))
 		r.add_child(c)
-		r.add_child(inline_label(str(int(person.fatigue))+"%\nусталость",11,GREEN if person.fatigue<=30 else GOLD))
 		crew_list.add_child(r)
 	var supplies=panel(list,Color("#152832"),Color.TRANSPARENT,10)
 	var sr=row(8)
@@ -220,7 +221,10 @@ func material_card(list: Container, service: int):
 	c.add_child(label(ROLE_SHORT[service],18,COLORS[service]))
 	c.add_child(label("Комплекты материалов",11,MUTED))
 	h.add_child(c)
-	h.add_child(inline_label(str(int(sim.state.stock[service])),28,WHITE))
+	var quantity=row(4)
+	quantity.add_child(inline_label(str(int(sim.state.stock[service])),25,WHITE))
+	quantity.add_child(inline_label("/ 200",11,MUTED))
+	h.add_child(quantity)
 	p.add_child(h)
 	var supply_bar=ProgressBar.new()
 	supply_bar.max_value=200
@@ -230,8 +234,9 @@ func material_card(list: Container, service: int):
 	supply_bar.add_theme_stylebox_override("background",style(Color("#0b1821"),Color.TRANSPARENT,2,0))
 	supply_bar.add_theme_stylebox_override("fill",style(COLORS[service],Color.TRANSPARENT,2,0))
 	p.add_child(supply_bar)
-	p.add_child(label("Ёмкость склада · 200 комплектов",11,MUTED))
-	var buy=button("+20 комплектов  ·  "+money(sim.supply_cost(service)),buy_materials.bind(service),false,44)
+	var buy=button("Купить 20  ·  "+money(sim.supply_cost(service)),buy_materials.bind(service),false,44)
+	buy.add_theme_stylebox_override("normal",style(Color("#223e4b"),Color("#365665"),6,8))
+	buy.add_theme_stylebox_override("hover",style(Color("#2b5060"),Color("#527583"),6,8))
 	buy.disabled=sim.state.stock[service]>180 or sim.state.money<sim.supply_cost(service)
 	p.add_child(buy)
 

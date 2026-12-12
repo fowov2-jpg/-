@@ -286,9 +286,17 @@ func request_map_layout(focus=false):
 	# Read the sheet only after two actual layout frames, including on pause.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	layout_pending=false
 	if not is_inside_tree() or not is_instance_valid(city):
+		layout_pending=false
 		return
+	# The sheet follows its content: inspection/repair have no empty action area.
+	for sheet in [call_sheet,crew_sheet]:
+		if sheet.visible:
+			var content_height=sheet.get_combined_minimum_size().y
+			sheet.offset_top=-content_height-7.0
+			sheet.offset_bottom=-7.0
+	await get_tree().process_frame
+	layout_pending=false
 	update_map_obstacles()
 	if layout_focus_pending and call_open and not sim.state.calls.is_empty():
 		city.ensure_visible(city.vec(sim.state.calls[0].point),34)
@@ -351,7 +359,7 @@ func receipt_for(result: Dictionary):
 	if result.has("net"):
 		line+=(" · +" if result.net>=0 else " · ")+money(result.net)
 	if result.has("trust_delta"):
-		line+=" · доверие "+("+" if result.trust_delta>=0 else "")+str(int(result.trust_delta))
+		line+=" · доверие дома "+("+" if result.trust_delta>=0 else "")+str(int(result.trust_delta))
 	show_notice(result.title,line,bool(result.success))
 
 func refresh():
