@@ -2,7 +2,8 @@
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {freshTerritoryCompany,start,tick,dispatch,expenses} from '../web/campaign-engine.js';
 import * as E from '../web/campaign-engine.js';
-import {ART,district,roadStop,streetRoute,pathLength,SOURCE,TW,TH,DW,DH} from '../web/campaign-city.js';
+import {ART,district,roadStop,pathLength,SOURCE,TW,TH,DW,DH} from '../web/campaign-city.js';
+import {nativeStreetRoute as streetRoute} from './native-road-graph.mjs';
 import {bridgeSites} from '../web/city-geography.js';
 import {FLEET_ART,classicVehicleArt} from '../web/fleet-art.js';
 import {VEHICLE_MODELS,PEOPLE,ROLES} from '../web/content.js';

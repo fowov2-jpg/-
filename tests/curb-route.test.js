@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {district,roadStop,streetRoute,pathLength,TW,TH,ROAD_X,ROAD_Y} from '../web/campaign-city.js';
+import {district,roadStop,pathLength,TW,TH,ROAD_X,ROAD_Y} from '../web/campaign-city.js';
+import {nativeStreetRoute as streetRoute} from '../tools/native-road-graph.mjs';
 import {freshTerritoryCompany} from '../web/campaign-engine.js';
 import {parking} from '../web/territory-progression.js';
 const onAxis=(v,step,axes)=>axes.some(a=>Math.abs(((v%step)+step)%step-a)<.001);
