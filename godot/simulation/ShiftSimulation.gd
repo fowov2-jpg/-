@@ -3,18 +3,148 @@ extends RefCounted
 var catalog: Dictionary
 var state: Dictionary
 const SAVE_PATH = "user://native-first-shift.json"
+# campaign-engine.js form/reconfigureCrew require two distinct specialists.
+# Vehicle model.capacity is cargo space, not the employee limit.
+const CREW_SIZE = 2
 func _init(data: Dictionary):
 	catalog = data
 	reset()
 func reset():
 	var initial: Dictionary = catalog.initial
 	state = {"schema":1,"minute":0,"phase":"prep","money":initial.money,"stock":initial.stock.duplicate(true),"crews":initial.crews.duplicate(true),"vehicles":initial.vehicles.duplicate(true),"employees":initial.employees.duplicate(true),"houses":initial.operations.houses.duplicate(true),"calls":[],"cursor":0,"results":[],"points":0,"next_admission":0}
-func begin():
+func begin_reason() -> String:
 	if state.phase != "prep":
-		return
+		return "Смена уже началась"
+	for cr in state.crews:
+		var problem=_crew_edit_reason(int(cr.id))
+		if problem.is_empty():
+			problem=crew_readiness_reason(int(cr.id))
+		if not problem.is_empty():
+			return "Бригада Б"+str(int(cr.id)+1)+": "+problem
+	return ""
+
+func begin() -> bool:
+	if not begin_reason().is_empty():
+		return false
 	state.phase = "active"
 	state.money += catalog.contracts
 	admit()
+	return true
+
+func _identifier(value) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value)>=0 and float(value)==floor(float(value))
+
+func _record(records: Array,id: int) -> Dictionary:
+	for item in records:
+		if item is Dictionary and _identifier(item.get("id")) and int(item.id)==id:
+			return item
+	return {}
+
+func _has_member(cr: Dictionary,employee_id: int) -> bool:
+	if not cr.get("members") is Array:
+		return false
+	for id in cr.members:
+		if _identifier(id) and int(id)==employee_id:
+			return true
+	return false
+
+func employee_crew(employee_id: int) -> int:
+	for cr in state.crews:
+		if _has_member(cr,employee_id):
+			return int(cr.id)
+	return -1
+
+func _crew_edit_reason(crew_id: int) -> String:
+	if state.phase!="prep":
+		return "Изменение состава доступно перед сменой"
+	var cr=_record(state.crews,crew_id)
+	if cr.is_empty():
+		return "Бригада не найдена"
+	if cr.status!="idle":
+		return "Бригада на выезде"
+	if _record(state.vehicles,int(cr.vehicle)).is_empty():
+		return "Машина не найдена"
+	for other in state.crews:
+		if int(other.id)!=crew_id and int(other.vehicle)==int(cr.vehicle):
+			return "Машина занята другим экипажем"
+	return ""
+
+func _composition_reason(snapshot: Dictionary,cr: Dictionary,require_full: bool) -> String:
+	if not cr.get("members") is Array:
+		return "Состав бригады повреждён"
+	if cr.members.size()>CREW_SIZE or (require_full and cr.members.size()!=CREW_SIZE):
+		return "Нужны два сотрудника одного профиля"
+	var seen={}
+	for member in cr.members:
+		if not _identifier(member):
+			return "Сотрудник не найден"
+		var id=int(member)
+		if seen.has(id):
+			return "Выберите двух разных сотрудников"
+		seen[id]=true
+		var person=_record(snapshot.employees,id)
+		if person.is_empty():
+			return "Сотрудник не найден"
+		if int(person.service)!=int(cr.service):
+			return "Нужны сотрудники профиля бригады"
+		for other in snapshot.crews:
+			if int(other.id)!=int(cr.id) and _has_member(other,id):
+				return "Сотрудник назначен в две бригады"
+	return ""
+
+# Composition only: fuel, stock, fatigue and condition retain their existing
+# dispatch checks. An unfinished preparation may have 0/2 or 1/2 people.
+func crew_readiness_reason(crew_id: int) -> String:
+	var cr=_record(state.crews,crew_id)
+	if cr.is_empty():
+		return "Бригада не найдена"
+	return _composition_reason(state,cr,true)
+
+func assignment_reason(employee_id: int,crew_id: int) -> String:
+	var problem=_crew_edit_reason(crew_id)
+	if not problem.is_empty():
+		return problem
+	var cr=_record(state.crews,crew_id)
+	var person=_record(state.employees,employee_id)
+	if person.is_empty():
+		return "Сотрудник не найден"
+	if _has_member(cr,employee_id):
+		return "Сотрудник уже в этой бригаде"
+	if employee_crew(employee_id)>=0:
+		return "Сначала снимите сотрудника с другой бригады"
+	if int(person.service)!=int(cr.service):
+		return "Нужны сотрудники профиля бригады"
+	if not cr.get("members") is Array:
+		return "Состав бригады повреждён"
+	if cr.members.size()>=CREW_SIZE:
+		return "В бригаде уже два сотрудника"
+	return _composition_reason(state,cr,false)
+
+func assign_employee(employee_id: int,crew_id: int) -> bool:
+	if not assignment_reason(employee_id,crew_id).is_empty():
+		return false
+	_record(state.crews,crew_id).members.append(employee_id)
+	return true
+
+func unassignment_reason(employee_id: int,crew_id: int) -> String:
+	var problem=_crew_edit_reason(crew_id)
+	if not problem.is_empty():
+		return problem
+	if _record(state.employees,employee_id).is_empty():
+		return "Сотрудник не найден"
+	if not _has_member(_record(state.crews,crew_id),employee_id):
+		return "Сотрудник не состоит в этой бригаде"
+	return ""
+
+func unassign_employee(employee_id: int,crew_id: int) -> bool:
+	if not unassignment_reason(employee_id,crew_id).is_empty():
+		return false
+	var members: Array=_record(state.crews,crew_id).members
+	for index in range(members.size()-1,-1,-1):
+		if int(members[index])==employee_id:
+			members.remove_at(index)
+	return true
+
 func admit():
 	if state.cursor >= catalog.plan.size() or state.calls.size() > 0 or state.minute > 370 or state.minute < state.next_admission:
 		return
@@ -45,12 +175,15 @@ func reason(crew_id: int) -> String:
 		return "Бригада или заявка занята"
 	if cr.service != call.service:
 		return "Нужна другая специализация"
+	var composition=crew_readiness_reason(crew_id)
+	if not composition.is_empty():
+		return composition
 	if state.stock[crew_id] < call.quantity:
 		return "Недостаточно материалов"
 	if v.fuel < call.fuel or v.condition < 20:
 		return "Машина не готова к выезду"
 	for id in cr.members:
-		if state.employees[int(id)].fatigue > 90:
+		if _record(state.employees,int(id)).fatigue > 90:
 			return "Бригаде нужен отдых"
 	return ""
 func dispatch(crew_id: int) -> bool:
@@ -117,7 +250,8 @@ func complete(c: Dictionary, success: bool):
 		cr.status = "returning"
 		state.vehicles[int(cr.vehicle)].condition = max(0,state.vehicles[int(cr.vehicle)].condition-2)
 		for id in cr.members:
-			state.employees[int(id)].fatigue = min(100,state.employees[int(id)].fatigue+10)
+			var person=_record(state.employees,int(id))
+			person.fatigue = min(100,person.fatigue+10)
 	state.calls.clear()
 func reverse_travel(route: Array,progress: float) -> Array:
 	var distance=0.0
@@ -185,6 +319,44 @@ func save_game(path: String=SAVE_PATH) -> bool:
 	file.store_string(JSON.stringify(state,"",true,true))
 	file.close()
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(path+".tmp"),ProjectSettings.globalize_path(path)) == OK
+
+func _saved_roster_valid(snapshot: Dictionary) -> bool:
+	if not snapshot.get("employees") is Array:
+		return false
+	var employee_ids={}
+	for person in snapshot.employees:
+		if not person is Dictionary or not _identifier(person.get("id")) or not _identifier(person.get("service")):
+			return false
+		var id=int(person.id)
+		if employee_ids.has(id) or int(person.service)>2:
+			return false
+		if not person.get("name") is String or not _identifier(person.get("level")) or int(person.level)<1 or int(person.level)>5:
+			return false
+		if not (person.get("fatigue") is int or person.get("fatigue") is float) or not is_finite(float(person.fatigue)) or float(person.fatigue)<0 or float(person.fatigue)>100:
+			return false
+		employee_ids[id]=true
+	for index in range(snapshot.vehicles.size()):
+		var vehicle=snapshot.vehicles[index]
+		if not vehicle is Dictionary or not _identifier(vehicle.get("id")) or int(vehicle.id)!=index:
+			return false
+	var used_vehicles={}
+	# Native schema 1 has three fixed service slots; changing people never
+	# removes a slot or changes its routes/vehicle identity.
+	for index in range(snapshot.crews.size()):
+		var cr=snapshot.crews[index]
+		if not cr is Dictionary or not _identifier(cr.get("id")) or int(cr.id)!=index or not _identifier(cr.get("service")) or int(cr.service)!=index:
+			return false
+		if not _identifier(cr.get("vehicle")) or int(cr.vehicle)>=snapshot.vehicles.size() or used_vehicles.has(int(cr.vehicle)):
+			return false
+		used_vehicles[int(cr.vehicle)]=true
+		if not cr.get("members") is Array or not cr.get("status") in ["idle","travel","inspection","repair","returning"]:
+			return false
+	for cr in snapshot.crews:
+		var require_full=snapshot.phase!="prep" or cr.status!="idle"
+		if not _composition_reason(snapshot,cr,require_full).is_empty():
+			return false
+	return true
+
 func restore(path: String=SAVE_PATH) -> bool:
 	if not FileAccess.file_exists(path):
 		return false
@@ -195,6 +367,8 @@ func restore(path: String=SAVE_PATH) -> bool:
 		if not parsed.has(key):
 			return false
 	if not parsed.crews is Array or parsed.crews.size()!=3 or not parsed.vehicles is Array or parsed.vehicles.size()!=3 or not parsed.calls is Array or parsed.calls.size()>1 or not parsed.phase in ["prep","active","report"]:
+		return false
+	if not _saved_roster_valid(parsed):
 		return false
 	state = parsed
 	return true

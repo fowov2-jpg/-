@@ -92,7 +92,7 @@ def app_log():
         raise AssertionError('ANR during the game session; see latest-system-logcat.txt')
     return text
 
-def wait_ui(expected):
+def wait_ui(expected, after_revision=0):
     deadline = time.monotonic()+45
     while time.monotonic() < deadline:
         text = app_log()
@@ -103,7 +103,8 @@ def wait_ui(expected):
                 ui = json.loads(line.split('UPRAVDOM_UI=', 1)[1])
             except json.JSONDecodeError:
                 continue
-            if ui.get('screen') == expected and isinstance(ui.get('buttons'), list):
+            if (ui.get('screen') == expected and isinstance(ui.get('buttons'), list)
+                    and ui.get('revision', 0) > after_revision):
                 assert f'UPRAVDOM_SCREEN={expected}' in text, f'Missing screen marker for {expected}'
                 snapshots.append(ui)
                 observed_screens.append(expected)
@@ -222,27 +223,49 @@ def capture(name, ui=None):
     print(f'NATIVE ANDROID SCREENSHOT: {name}, {width}x{height}, {len(data)} bytes', flush=True)
     return data
 
-def tap(ui, text=None, prefix=None, next_screen=None):
-    assert (text is None) != (prefix is None)
+def tap(ui, text=None, prefix=None, action=None, next_screen=None):
+    assert sum(value is not None for value in (text, prefix, action)) == 1
     def matches(button):
         if button.get('disabled', False) or not button.get('visible', True):
             return False
+        if action is not None:
+            return button.get('action') == action
         label = ' '.join(str(button.get('text', '')).split())
         return label.casefold() == text.casefold() if text is not None else label.startswith(prefix)
     candidates = [button for button in ui['buttons'] if matches(button)]
-    assert len(candidates) == 1, f'Expected one live button {text or prefix!r}; got {candidates}'
+    assert len(candidates) == 1, f'Expected one live button {text or prefix or action!r}; got {candidates}'
     button = candidates[0]
     x, y, w, h = [float(button[key]) for key in ('x', 'y', 'w', 'h')]
     assert all(math.isfinite(value) for value in (x, y, w, h)) and w > 0 and h > 0
     px, py = round(x+w/2), round(y+h/2)
     assert display_size and 0 <= px < display_size[0] and 0 <= py < display_size[1], f'Tap outside physical display: {button}'
-    if next_screen:
-        adb('logcat', '-c')
     taps.append({'screen': ui['screen'], 'button': button, 'physical_tap': [px, py], 'expected_screen': next_screen})
     root.joinpath('taps.json').write_text(json.dumps(taps, ensure_ascii=False, indent=2)+'\n')
     print(f'NATIVE ANDROID TAP: {button["text"]!r} at observed center {px},{py}', flush=True)
     adb('shell', 'input', 'tap', str(px), str(py))
-    return wait_ui(next_screen) if next_screen else None
+    return wait_ui(next_screen, ui['revision']) if next_screen else None
+
+def force_stop():
+    adb('shell', 'am', 'force-stop', package)
+    for _ in range(5):
+        if not adb('shell', 'pidof', package, fail_ok=True):
+            break
+        time.sleep(1)
+    assert not adb('shell', 'pidof', package, fail_ok=True), 'Force-stop did not stop the native process'
+
+def read_saved_roster(name, ui):
+    # Read only this debug application's own native save on the guarded emulator.
+    # This validates persisted bytes, not a test-only setter or in-memory echo.
+    save_path = Path(ui['save_path'])
+    assert save_path.is_absolute() and '..' not in save_path.parts
+    assert package in save_path.parts and save_path.name == 'native-first-shift.json', save_path
+    raw = adb('exec-out', 'run-as', package, 'cat', str(save_path))
+    saved = json.loads(raw)
+    assert saved['schema'] == 1 and saved['phase'] == 'prep'
+    members = [member for crew in saved['crews'] for member in crew['members']]
+    assert len(members) == len(set(members)), 'Saved employee belongs to two crews'
+    root.joinpath(name+'-save.json').write_text(json.dumps(saved, ensure_ascii=False, indent=2)+'\n')
+    return saved
 
 def launch(name):
     global app_pid
@@ -263,6 +286,32 @@ district = tap(menu, text='Новая игра', next_screen='district')
 capture('02-district', district)
 prep = tap(district, text='Подготовить смену', next_screen='prep')
 capture('03-preparation', prep)
+editor = tap(prep, action='prep_edit_crew_0', next_screen='prep')
+capture('03a-crew-editor', editor)
+incomplete = tap(editor, action='prep_remove_employee_0', next_screen='prep')
+capture('03b-crew-incomplete', incomplete)
+saved = read_saved_roster('03b-crew-incomplete', incomplete)
+assert saved['crews'][0]['members'] == [1], 'Removal did not persist the incomplete first crew'
+blocked = tap(incomplete, action='prep_close_editor', next_screen='prep')
+capture('03bb-preparation-blocked', blocked)
+assert not any(button['text'] == 'Начать смену' for button in blocked['buttons']), 'Incomplete roster still exposes an enabled start button'
+root.joinpath('prep-pre-restart-system-logcat.txt').write_text(adb('logcat', '-d', '-v', 'threadtime')+'\n')
+force_stop()
+prep_menu = launch('03c-prep-relaunched-menu')
+restored_prep = tap(prep_menu, text='Продолжить', next_screen='prep')
+capture('03d-restored-preparation', restored_prep)
+saved = read_saved_roster('03d-restored-preparation', restored_prep)
+assert saved['crews'][0]['members'] == [1], 'Continue changed the saved incomplete roster'
+assert not any(button['text'] == 'Начать смену' for button in restored_prep['buttons']), 'Restored incomplete crew can start the shift'
+editor = tap(restored_prep, action='prep_edit_crew_0', next_screen='prep')
+assigned = tap(editor, action='prep_assign_employee_0_crew_0', next_screen='prep')
+capture('03e-crew-assigned', assigned)
+saved = read_saved_roster('03e-crew-assigned', assigned)
+assert sorted(saved['crews'][0]['members']) == [0, 1], 'Reassignment did not persist the complete crew'
+if any(button.get('action') == 'prep_close_editor' for button in assigned['buttons']):
+    prep = tap(assigned, action='prep_close_editor', next_screen='prep')
+else:
+    prep = assigned
 dispatch = tap(prep, text='Начать смену', next_screen='dispatch')
 dispatch_image = capture('04-dispatch', dispatch)
 tap(dispatch, prefix=call_title)
@@ -271,12 +320,7 @@ assert incident_image != dispatch_image, 'Incident tap did not change the render
 root.joinpath('pre-restart-system-logcat.txt').write_text(adb('logcat', '-d', '-v', 'threadtime')+'\n')
 
 # begin() has saved the active shift. Force-stop discards the in-memory game.
-adb('shell', 'am', 'force-stop', package)
-for _ in range(5):
-    if not adb('shell', 'pidof', package, fail_ok=True):
-        break
-    time.sleep(1)
-assert not adb('shell', 'pidof', package, fail_ok=True), 'Force-stop did not stop the native process'
+force_stop()
 menu = launch('06-relaunched-menu')
 restored = tap(menu, text='Продолжить', next_screen='dispatch')
 restored_image = capture('07-restored-dispatch', restored)
@@ -295,6 +339,9 @@ result = {
     'checks': ['install exact exported APK', 'menu startup', 'stable process',
                'no app crash or GDScript error observed', 'foreground portrait PNGs',
                'real taps using live physical button bounds',
+               'employee removal and reassignment through real preparation controls',
+               'incomplete crew blocks shift start',
+               'saved incomplete roster survives force-stop and Continue',
                'menu > district > preparation > dispatch navigation', 'incident panel tap',
                'force-stop', 'Continue restores the saved active shift', 'restored incident panel tap'],
     'observed_screens': observed_screens,
@@ -302,8 +349,8 @@ result = {
     'passed': True,
     'limitations': ['No physical Android device was tested.',
                     'Navigation taps were tested; pinch/pan and a complete played shift were not automated.',
-                    'Android restoration covers the saved start of a shift; simulation tests cover en-route/inspection/repair saves.']
+                    'Android restoration covers preparation and the saved start of a shift; simulation tests cover en-route/inspection/repair saves.']
 }
 root.joinpath('result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n')
-print('NATIVE ANDROID SMOKE PASSED: actual APK, five screens, real navigation taps, force-stop and saved-shift continuation.', flush=True)
+print('NATIVE ANDROID SMOKE PASSED: actual APK, crew assignment taps, persisted preparation roster and saved-shift continuation.', flush=True)
 PY

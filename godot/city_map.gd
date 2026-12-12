@@ -6,6 +6,8 @@ const WORLD = preload("res://world/CityWorld.tscn")
 const Worksite = preload("res://world/units/Worksite.gd")
 const Motion = preload("res://world/units/RouteMotion.gd")
 const Layout = preload("res://world/units/MarkerLayout.gd")
+const Addresses = preload("res://world/AddressLabels.gd")
+var address_labels=Addresses.new()
 var curves: Dictionary={}
 var marker_styles: Dictionary={}
 var role_textures: Array[Texture2D]=[]
@@ -39,6 +41,7 @@ func setup(model):
 	setup_world()
 	fleet = load("res://assets/fleet-reference.png")
 	old_fleet=load("res://assets/fleet-atlas.webp")
+	address_labels.setup(sim.catalog.homes)
 	for crew in sim.catalog.initial.crews:
 		parking_bays.append(vec(crew.point))
 	for icon_name in ["water","power","repair"]:
@@ -322,6 +325,61 @@ func draw_unit_leader(unit: Dictionary):
 func draw_unit_caption(unit: Dictionary):
 	if not unit.chip:
 		caption_at(unit.caption_rect.get_center(),"Б"+str(int(unit.crew.id)+1),COLORS[int(unit.crew.service)])
+func address_obstacles(units: Array) -> Dictionary:
+	var rects=[Rect2(0,0,202,58),Rect2(size.x-60,0,60,158)]
+	var hidden_anchors=rects.duplicate()
+	var segments=[]
+	if bottom_occlusion>0:
+		rects.append(Rect2(0,size.y-bottom_occlusion,size.x,bottom_occlusion))
+		hidden_anchors.append(Rect2(0,size.y-bottom_occlusion,size.x,bottom_occlusion))
+	for unit in units:
+		# Both painted geometry and the minimum touch target take precedence.
+		rects.append(unit.rect)
+		rects.append(Rect2(unit.anchor-Vector2(24,24),Vector2(48,48)))
+		for key in ["body_rect","ring_rect","caption_rect"]:
+			if unit[key].has_area():
+				rects.append(unit[key])
+		if unit.chip and unit.rect.get_center().distance_to(unit.anchor)>5:
+			segments.append([unit.anchor,unit.rect.get_center()])
+		elif not unit.chip and unit.caption_displaced:
+			var box: Rect2=unit.caption_rect
+			var target=Vector2(clampf(unit.anchor.x,box.position.x,box.end.x),clampf(unit.anchor.y,box.position.y,box.end.y))
+			segments.append([unit.anchor,target])
+	for call in sim.state.calls:
+		var point=project(vec(call.point))
+		rects.append(Rect2(point-Vector2(27,27),Vector2(54,54)))
+		if call.status=="new":
+			var minutes=int(call.due-sim.state.minute)
+			var extent=caption_extent(str(absi(minutes))+" мин"+(" !" if sim.state.minute>call.due else ""))
+			rects.append(Rect2(point-Vector2(0,30)-extent/2,extent))
+		var eligible=selected>=0 and sim.reason(selected)==""
+		if eligible:
+			append_address_route(segments,cached_curve(call.out).points)
+		elif call.status=="travel":
+			append_address_route(segments,Motion.tail(cached_curve(call.out),1.0-(call.remaining-fraction)/maxf(1.0,call.total)))
+		if call.status in ["inspection","repair"]:
+			var parked=project(pose(sim.state.crews[int(call.service)]).point)
+			rects.append(Rect2(parked,point-parked).abs().grow(22))
+	for crew in sim.state.crews:
+		if crew.status=="returning":
+			append_address_route(segments,Motion.tail(cached_curve(crew.return_path),1.0-(crew.return_remaining-fraction)/maxf(1.0,crew.return_total)))
+	if get_parent()!=null:
+		for overlay in get_parent().get_children():
+			if overlay!=self and overlay is Control and overlay.is_visible_in_tree() and overlay.size.x>0 and overlay.size.y>0:
+				var box=Rect2(overlay.global_position-global_position,overlay.size)
+				rects.append(box)
+				hidden_anchors.append(box)
+	return {"rects":rects,"segments":segments,"hidden_anchors":hidden_anchors}
+func append_address_route(segments: Array,points: PackedVector2Array):
+	for i in range(1,points.size()):
+		segments.append([project(points[i-1]),project(points[i])])
+func address_layout(units: Array) -> Array:
+	var obstacles=address_obstacles(units)
+	return address_labels.layout(self,obstacles.rects,obstacles.segments,obstacles.hidden_anchors)
+func navigation_metadata() -> Dictionary:
+	var units=unit_layout()
+	return {"addresses":address_layout(units),"address_obstacles":address_obstacles(units),
+		"roads":world_scene.roads.render_metadata() if is_instance_valid(world_scene) else {}}
 func vehicle_texture(model: Dictionary) -> Texture2D:
 	return fleet if model.art.kind=="topdown" else old_fleet
 func draw_unit(unit: Dictionary):
@@ -419,6 +477,7 @@ func _draw():
 		elif c.status=="travel":
 			route_line(Motion.tail(cached_curve(c.out),1.0-(c.remaining-fraction)/maxf(1.0,c.total)),color)
 	var units=unit_layout()
+	address_labels.draw_labels(self,address_layout(units))
 	for unit in units:
 		draw_unit_leader(unit)
 	# Every connector stays behind all symbols, including symbols drawn earlier

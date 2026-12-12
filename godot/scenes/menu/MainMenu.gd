@@ -47,7 +47,7 @@ func menu():
 	options.add_theme_stylebox_override("normal",style(Color("#101e29a0"),Color.TRANSPARENT,8,10))
 	options.add_theme_color_override("font_color",MUTED)
 	root.add_child(options)
-	var edition=label("DEV 5  ·  ПЕРВАЯ СМЕНА",10,Color("#7f98a8"))
+	var edition=label("DEV 6  ·  ПЕРВАЯ СМЕНА",10,Color("#7f98a8"))
 	edition.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	root.add_child(edition)
 

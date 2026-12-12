@@ -6,6 +6,7 @@ on:
       - feature/godot-dispatch-rebuild-2026-12-12
       - feature/godot-visual-polish-2026-12-12
       - feature/godot-dev5-dispatch-quality-2026-12-12
+      - feature/godot-dev6-crew-and-city-2026-12-12
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,6 +53,9 @@ jobs:
           grep -q 'NATIVE PARITY' godot-parity.log
           godot --headless --path godot --script res://tests/inspection.gd 2>&1 | tee godot-inspection.log
           grep -q 'NATIVE INSPECTION' godot-inspection.log
+          godot --headless --path godot --script res://tests/crew_assignment.gd 2>&1 | tee godot-crew-assignment.log
+          grep -q 'NATIVE CREW ASSIGNMENT' godot-crew-assignment.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-crew-assignment.log; then exit 1; fi
           godot --headless --path godot --script res://tests/motion.gd 2>&1 | tee godot-motion.log
           grep -q 'NATIVE MOTION' godot-motion.log
           godot --headless --path godot --script res://tests/parking.gd 2>&1 | tee godot-parking.log
@@ -92,7 +96,7 @@ jobs:
             godot/
             !godot/.godot/
             tools/native-android-smoke.sh
-            docs/GODOT_DEV5.md
+            docs/GODOT_DEV6.md
             .github/workflows/godot-native.yml
           if-no-files-found: error
       - uses: android-actions/setup-android@v3
@@ -119,7 +123,7 @@ jobs:
           test -s build/Upravdom-Godot-Test.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs build/Upravdom-Godot-Test.apk | tee build/SIGNATURE.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Upravdom-Godot-Test.apk > build/APK-METADATA.txt
-          grep -F "package: name='ru.uyut.upravdom.godotpreview' versionCode='10005' versionName='1.0-native-dev.5'" build/APK-METADATA.txt
+          grep -F "package: name='ru.uyut.upravdom.godotpreview' versionCode='10006' versionName='1.0-native-dev.6'" build/APK-METADATA.txt
           grep -F "application-label:'Управдом'" build/APK-METADATA.txt
           if grep -F 'android.permission.INTERNET' build/APK-METADATA.txt; then exit 1; fi
           python3 - <<'PY'

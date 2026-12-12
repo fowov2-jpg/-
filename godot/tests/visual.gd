@@ -15,10 +15,12 @@ func check(condition: bool,message: String):
 		push_error(message)
 func capture(name: String):
 	await settle()
+	check(game.root.get_global_rect().end.y<=game.size.y+2 and game.root.get_global_rect().end.x<=game.size.x+2,"Root overflow: "+name)
+	if game.screen_name=="dispatch":
+		check_navigation_labels(name)
 	if DisplayServer.get_name()=="headless":
 		return
 	await RenderingServer.frame_post_draw
-	check(game.root.get_global_rect().end.y<=game.size.y+2 and game.root.get_global_rect().end.x<=game.size.x+2,"Root overflow: "+name)
 	var result=root.get_texture().get_image().save_png(out_dir+"/"+name+".png")
 	check(result==OK,"Could not save "+name)
 func click_at(position: Vector2):
@@ -49,6 +51,29 @@ func find_button(node: Node,text: String):
 		if found!=null:
 			return found
 	return null
+func find_action(node: Node,action: String):
+	if node is Button and str(node.get_meta("qa_action",""))==action and node.is_visible_in_tree():
+		return node
+	for child in node.get_children():
+		var found=find_action(child,action)
+		if found!=null:
+			return found
+	return null
+func click_action(action: String):
+	var found=find_action(game.view,action)
+	if found==null:
+		check(false,"Missing preparation action: "+action)
+		return
+	check(not found.disabled,"Preparation action unexpectedly disabled: "+action)
+	check(found.size.x>=44 and found.size.y>=44,"Preparation touch target below 44px: "+action)
+	var rect: Rect2=found.get_global_rect()
+	check(Rect2(Vector2.ZERO,game.size).encloses(rect),"Preparation action is outside the screen: "+action)
+	var ancestor=found.get_parent()
+	while ancestor is Control:
+		if ancestor.clip_contents:
+			check(ancestor.get_global_rect().has_point(rect.get_center()),"Preparation action center is clipped: "+action)
+		ancestor=ancestor.get_parent()
+	await click_at(rect.get_center())
 func click_crew(id: int):
 	await settle()
 	for unit in game.city.unit_layout():
@@ -102,6 +127,43 @@ func check_detail_captions():
 				var overlay_rect=Rect2(overlay.global_position-game.city.global_position,overlay.size)
 				check(not padded.intersects(overlay_rect),"Caption overlaps a visible map control/sheet: "+name)
 	check(captions>0,"Focused map did not exercise detail captions")
+func check_navigation_labels(stage: String):
+	var city=game.city
+	var data=city.navigation_metadata()
+	var units=city.unit_layout()
+	check(data.roads.asphalt_width==46.0 and data.roads.curb_width==52.0,"City road width changed: "+stage)
+	if city.zoom>=0.24:
+		check(data.roads.marking_opacity>=0.99,"Road markings hidden at working zoom: "+stage)
+	if stage=="04-dispatch":
+		check(not data.addresses.is_empty(),"Initial dispatch has no real address labels")
+	var seen={}
+	for address in data.addresses:
+		var id=int(address.home_id)
+		check(not seen.has(id),"Duplicate house label: "+stage)
+		seen[id]=true
+		var matches=game.sim.catalog.homes.filter(func(home):return int(home.id)==id)
+		check(matches.size()==1,"Address label belongs to no original house: "+stage)
+		if matches.size()!=1:
+			continue
+		var home=matches[0]
+		check(address.anchor_world.is_equal_approx(Vector2(home.x,home.y)),"House address was moved away from its original coordinates: "+stage)
+		var rect: Rect2=address.rect
+		check(Rect2(Vector2.ZERO,city.size).encloses(rect),"Address label outside map: "+stage)
+		for other in data.addresses:
+			if int(other.home_id)!=id:
+				check(not rect.grow(2).intersects(other.rect),"House labels overlap: "+stage)
+		for unit in units:
+			check(not rect.intersects(unit.rect),"Address covers a vehicle touch target: "+stage)
+			if not unit.chip:
+				for shadow in [false,true]:
+					check(Geometry2D.intersect_polygons(rect_polygon(rect),rendered_body(unit,shadow)).is_empty(),"Address covers a vehicle body: "+stage)
+				check(not rect.intersects(unit.caption_rect),"Address covers a crew label: "+stage)
+		for call in game.sim.state.calls:
+			var point=city.project(city.vec(call.point))
+			check(not rect.intersects(Rect2(point-Vector2(22,22),Vector2(44,44))),"Address covers a call touch target: "+stage)
+		for overlay in city.get_parent().get_children():
+			if overlay!=city and overlay is Control and overlay.is_visible_in_tree() and overlay.size.x>0 and overlay.size.y>0:
+				check(not rect.intersects(Rect2(overlay.global_position-city.global_position,overlay.size)),"Address overlaps visible controls: "+stage)
 func click_shifted_caption(id: int):
 	for unit in game.city.unit_layout():
 		if int(unit.crew.id)==id and not unit.chip:
@@ -176,6 +238,34 @@ func run():
 		quit(1)
 		return
 	await capture("03-preparation")
+	await click_action("prep_edit_crew_0")
+	await capture("03-crew-editor")
+	await click_action("prep_remove_employee_0")
+	check(game.sim.state.crews[0].members.map(func(id):return int(id))==[1],"Real employee-removal button did not change the crew")
+	check(game.sim.employee_crew(0)==-1,"Removed employee did not become available")
+	check(game.sim.state.phase=="prep","Employee editing started the shift")
+	await capture("03-crew-incomplete")
+	await click_action("prep_close_editor")
+	var start=find_button(game.view,"Начать смену")
+	check(start!=null and start.disabled,"Incomplete crew did not disable the real start button")
+	var money_before=game.sim.state.money
+	# A disabled control is also backed by a controller/engine guard.
+	game.start_game()
+	await settle()
+	check(game.screen_name=="prep" and game.sim.state.phase=="prep" and game.sim.state.money==money_before,"Blocked start changed the shift or credited contracts")
+	await capture("03-preparation-blocked")
+	await click_action("prep_edit_crew_0")
+	var invalid=find_action(game.view,"prep_assign_employee_2_crew_0")
+	if invalid!=null:
+		check(invalid.disabled,"Wrong-specialty employee assignment is enabled")
+	await click_action("prep_assign_employee_0_crew_0")
+	var restored_members=game.sim.state.crews[0].members.map(func(id):return int(id))
+	restored_members.sort()
+	check(restored_members==[0,1],"Real reassignment button did not complete the crew")
+	await capture("03-crew-assigned")
+	await click_action("prep_close_editor")
+	start=find_button(game.view,"Начать смену")
+	check(start!=null and not start.disabled,"Restored complete crew did not re-enable shift start")
 	for id in [1,2]:
 		game.view.choose_crew(id)
 		await capture("03-preparation-b"+str(id+1))

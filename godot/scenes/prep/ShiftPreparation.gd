@@ -2,252 +2,427 @@ extends "res://ui/Screen.gd"
 const VehicleStage = preload("res://scenes/prep/VehicleStage.gd")
 var prep_tab=0
 var selected_crew=0
+var editor_crew=-1
+var editor_person=-1
 var notice: Label
 var pending_notice=""
+var notice_success=false
+
+func qa(control: Button, action: String) -> Button:
+	control.set_meta("qa_action",action)
+	return control
+
+func emit_android_layout():
+	if OS.is_debug_build() and OS.has_feature("android"):
+		app.debug_buttons_after_layout(self)
+
+func compact_root():
+	clear("prep")
+	root.offset_left=12
+	root.offset_right=-12
+	root.offset_top=12
+	root.offset_bottom=-12
+	root.add_theme_constant_override("separation",8)
+
+func prep_header():
+	var h=row(9)
+	h.add_child(qa(icon_button("back",app.district),"prep_back_district"))
+	var title=column(1)
+	fill(title)
+	title.add_child(label("УК «УЮТ» · ДЕНЬ 01",10,GREEN))
+	title.add_child(label("Подготовка",21))
+	h.add_child(title)
+	var budget=column(3)
+	var amount=inline_label(money(sim.state.money),15,WHITE)
+	amount.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	budget.add_child(amount)
+	var time=inline_label("08:00 — 16:00",11,MUTED)
+	time.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	budget.add_child(time)
+	h.add_child(budget)
+	root.add_child(h)
 
 func select_prep_tab(n: int):
-	app.select_prep_tab(n)
+	prep_tab=clampi(n,0,2)
+	app.prep_tab=prep_tab
+	editor_crew=-1
+	pending_notice=""
+	prep()
 
 func prep():
-	clear("prep")
-	header("Подготовка смены","УК «УЮТ»  /  ДЕНЬ 01",app.district)
-	var stats=row(6)
-	var c=column(1)
-	fill(c)
-	c.add_child(label("Средства компании",11,MUTED))
-	c.add_child(label(money(sim.state.money),22,WHITE))
-	stats.add_child(c)
-	var time=column(1)
-	time.add_child(inline_label("08:00 — 16:00",14,WHITE))
-	time.add_child(inline_label("Смена · 8 часов",11,MUTED))
-	stats.add_child(time)
-	root.add_child(stats)
+	compact_root()
+	prep_header()
 	var tabs=row(2)
-	var names=["Экипажи","Персонал","Материалы"]
 	for i in range(3):
-		var b=tab_button(names[i],select_prep_tab.bind(i),i==prep_tab)
+		var b=qa(tab_button(["Экипажи","Персонал","Материалы"][i],select_prep_tab.bind(i),i==prep_tab),"prep_tab_"+str(i))
 		fill(b)
 		tabs.add_child(b)
 	root.add_child(tabs)
 	if prep_tab==0:
 		crew_selector(root)
 	var list=scroll_content(root)
-	list.add_theme_constant_override("separation",12)
+	list.add_theme_constant_override("separation",10)
 	if prep_tab==0:
 		crew_card(list,sim.state.crews[selected_crew])
 	elif prep_tab==1:
-		var h=row()
-		var title=label("Команда смены",18)
+		var heading=row(8)
+		var title=label("Штат компании",17)
 		fill(title)
-		h.add_child(title)
-		h.add_child(inline_label(str(sim.state.employees.size())+" человек",12,MUTED))
-		list.add_child(h)
-		for p in sim.state.employees:
-			person_card(list,p)
+		heading.add_child(title)
+		var reserve=0
+		for person in sim.state.employees:
+			if sim.employee_crew(int(person.id))<0:
+				reserve+=1
+		heading.add_child(inline_label(str(reserve)+" в резерве" if reserve>0 else "6 сотрудников",12,GOLD if reserve>0 else MUTED))
+		list.add_child(heading)
+		list.add_child(label("По два сотрудника каждого профиля.",11,MUTED))
+		for person in sim.state.employees:
+			person_card(list,person)
 	else:
-		list.add_child(label("Склад материалов",18))
-		list.add_child(label("Запас каждой службы — до 200 комплектов.",12,MUTED))
+		var heading=row(8)
+		var title=label("Материалы к смене",17)
+		fill(title)
+		heading.add_child(title)
+		heading.add_child(inline_label("3 службы",11,MUTED))
+		list.add_child(heading)
 		for service in range(3):
 			material_card(list,service)
+	show_notice(root)
+	var start_problem=start_reason()
 	var ready_count=0
 	for cr in sim.state.crews:
 		if readiness(cr).is_empty():
 			ready_count+=1
-	notice=label(pending_notice,12,GOLD)
-	notice.visible=not pending_notice.is_empty()
-	root.add_child(notice)
-	var foot=row(8)
-	foot.add_child(icon("check" if ready_count==sim.state.crews.size() else "warning",18))
-	var ready_label=label("Готовы к выезду: "+str(ready_count)+" из "+str(sim.state.crews.size()),12,GREEN if ready_count==sim.state.crews.size() else GOLD)
-	fill(ready_label)
-	foot.add_child(ready_label)
-	root.add_child(foot)
-	root.add_child(button("Начать смену",app.start_game,true,52))
+	var all_ready=ready_count==sim.state.crews.size() and start_problem.is_empty()
+	var status=row(7)
+	status.add_child(icon("check" if all_ready else "warning",17))
+	var text=label("Готовы к выезду: "+str(ready_count)+" из "+str(sim.state.crews.size()) if start_problem.is_empty() else start_problem,12,GREEN if all_ready else GOLD)
+	fill(text)
+	status.add_child(text)
+	root.add_child(status)
+	var start=qa(button("Начать смену",app.start_game,true,50),"prep_start_shift")
+	start.disabled=not start_problem.is_empty()
+	root.add_child(start)
+	emit_android_layout()
 
-func crew_selector(list: Container):
-	var choices=row(6)
+func crew_selector(parent: Container, editing=false):
+	var choices=row(5)
 	for cr in sim.state.crews:
 		var id=int(cr.id)
-		var selected=id==selected_crew
-		var b=button("",choose_crew.bind(id),false,62)
+		var active=id==(editor_crew if editing else selected_crew)
+		var callback=choose_editor_crew.bind(id) if editing else choose_crew.bind(id)
+		var b=qa(button("",callback,false,50),("prep_editor_crew_" if editing else "prep_select_crew_")+str(id))
 		fill(b)
-		var box_style=style(Color("#243f45") if selected else Color("#172934"),Color.TRANSPARENT,8,7)
-		box_style.border_width_bottom=2 if selected else 0
-		box_style.border_color=COLORS[int(cr.service)]
-		b.add_theme_stylebox_override("normal",box_style)
-		var m=MarginContainer.new()
-		m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		m.add_theme_constant_override("margin_left",9)
-		m.add_theme_constant_override("margin_right",7)
-		m.add_theme_constant_override("margin_top",8)
-		m.add_theme_constant_override("margin_bottom",8)
-		m.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		b.add_child(m)
-		var r=row(7)
-		r.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		m.add_child(r)
-		r.add_child(service_icon(int(cr.service),22))
-		var info=column(1)
-		info.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		fill(info)
-		info.add_child(label("Б"+str(id+1),17,WHITE))
-		info.add_child(label("Готова" if readiness(cr).is_empty() else "Проверить",10,GREEN if readiness(cr).is_empty() else GOLD))
-		r.add_child(info)
+		var s=style(Color("#223f43") if active else Color("#142630"),Color.TRANSPARENT,6,7)
+		s.border_width_bottom=2 if active else 0
+		s.border_color=COLORS[int(cr.service)]
+		b.add_theme_stylebox_override("normal",s)
+		var inside=MarginContainer.new()
+		inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		for side in ["left","right","top","bottom"]:
+			inside.add_theme_constant_override("margin_"+side,7)
+		inside.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		b.add_child(inside)
+		var content=row(6)
+		content.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		inside.add_child(content)
+		content.add_child(service_icon(int(cr.service),20))
+		var c=column(1)
+		fill(c)
+		c.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		c.add_child(label("Б"+str(id+1),16,WHITE))
+		c.add_child(label(str(cr.members.size())+" / 2",10,GREEN if readiness(cr).is_empty() else GOLD))
+		content.add_child(c)
 		choices.add_child(b)
-	list.add_child(choices)
+	parent.add_child(choices)
 
 func choose_crew(id: int):
 	selected_crew=id
 	pending_notice=""
 	prep()
 
-func readiness(cr: Dictionary) -> String:
-	var v=sim.state.vehicles[int(cr.vehicle)]
-	if v.condition<20:
-		return "Требуется обслуживание машины"
+func service_plan(service: int) -> Dictionary:
 	var quantity=0
 	var fuel=0.0
 	for task in sim.catalog.plan:
-		if int(task.service)==int(cr.service):
+		if int(task.service)==service:
 			quantity+=int(task.quantity)
 			fuel+=float(task.fuel)
-	if v.fuel<fuel:
+	return {"quantity":quantity,"fuel":fuel}
+
+func readiness(cr: Dictionary) -> String:
+	var composition=sim.crew_readiness_reason(int(cr.id))
+	if not composition.is_empty():
+		return composition
+	var vehicle=sim.state.vehicles[int(cr.vehicle)]
+	var need=service_plan(int(cr.service))
+	if vehicle.condition<20:
+		return "Требуется обслуживание машины"
+	if vehicle.fuel<need.fuel:
 		return "Не хватает топлива на смену"
-	if sim.state.stock[int(cr.service)]<quantity:
+	if sim.state.stock[int(cr.service)]<need.quantity:
 		return "Пополните запас материалов"
-	if cr.members.is_empty():
-		return "В бригаде нет сотрудников"
-	for id in cr.members:
-		var person=sim.state.employees[int(id)]
-		if person.fatigue>90:
+	for member in cr.members:
+		if sim.state.employees[int(member)].fatigue>90:
 			return "Сотрудникам нужен отдых"
-		if int(person.service)!=int(cr.service):
-			return "Проверьте специализацию сотрудников"
 	return ""
 
+func start_reason() -> String:
+	# Fuel, stock, fatigue and condition remain readiness warnings. Only the
+	# engine's preparation rule blocks starting, preserving existing saves.
+	return sim.begin_reason()
+
 func crew_card(list: Container, cr: Dictionary):
-	var id=int(cr.service)
-	var v=sim.state.vehicles[int(cr.vehicle)]
-	var m=sim.catalog.models.filter(func(x):return x.id==v.model)[0]
-	var title=row(8)
-	title.add_child(service_icon(id,24))
-	var heading=label(ROLE_SHORT[id],23,WHITE)
-	fill(heading)
-	title.add_child(heading)
-	title.add_child(inline_label("БРИГАДА Б"+str(int(cr.id)+1),11,COLORS[id]))
-	list.add_child(title)
-	var vehicle=panel(list,Color("#192d37"),Color.TRANSPARENT,12)
-	var body=row(15)
+	var service=int(cr.service)
+	var vehicle=sim.state.vehicles[int(cr.vehicle)]
+	var model=sim.catalog.models.filter(func(item):return item.id==vehicle.model)[0]
+	var hero=row(13)
 	var stage=VehicleStage.new()
 	stage.texture=art(int(cr.vehicle))
-	stage.accent=COLORS[id]
-	stage.custom_minimum_size=Vector2(124,196)
-	body.add_child(stage)
-	var detail=column(10)
+	stage.accent=COLORS[service]
+	stage.custom_minimum_size=Vector2(108,162)
+	hero.add_child(stage)
+	var detail=column(8)
 	fill(detail)
-	detail.add_child(label(m.name,17,WHITE))
-	detail.add_child(label("МАШИНА Б"+str(int(cr.id)+1),10,MUTED))
-	var readiness_text=readiness(cr)
-	detail.add_child(label("Готова к выезду" if readiness_text.is_empty() else readiness_text,13,GREEN if readiness_text.is_empty() else GOLD))
+	detail.add_child(label(ROLE_SHORT[service].to_upper(),11,COLORS[service]))
+	detail.add_child(label(model.name,16,WHITE))
 	stretch(detail)
-	var indicators=column(10)
-	meter(indicators,"Топливо",v.fuel,GREEN)
-	meter(indicators,"Состояние",v.condition,COLORS[id])
-	detail.add_child(indicators)
-	body.add_child(detail)
-	vehicle.add_child(body)
-	if v.fuel<100 or v.condition<100:
-		var b=button("ТО и заправка · "+money(sim.maintenance_cost(int(cr.vehicle))),maintain.bind(int(cr.vehicle)),false,44)
-		b.disabled=sim.state.money<sim.maintenance_cost(int(cr.vehicle))
-		vehicle.add_child(b)
-	var crew_heading=row(8)
-	var crew_title=label("Состав экипажа",16)
-	fill(crew_title)
-	crew_heading.add_child(crew_title)
-	crew_heading.add_child(inline_label(str(cr.members.size())+" сотрудника",11,MUTED))
-	list.add_child(crew_heading)
-	var crew_list=column(8)
-	list.add_child(crew_list)
+	meter(detail,"Топливо",vehicle.fuel,GREEN)
+	meter(detail,"Состояние",vehicle.condition,COLORS[service])
+	hero.add_child(detail)
+	list.add_child(hero)
+	if vehicle.fuel<100 or vehicle.condition<100:
+		var service_button=qa(button("ТО и заправка · "+money(sim.maintenance_cost(int(cr.vehicle))),maintain.bind(int(cr.vehicle)),false,44),"prep_maintain_"+str(int(cr.vehicle)))
+		service_button.disabled=sim.state.money<sim.maintenance_cost(int(cr.vehicle))
+		list.add_child(service_button)
+	var heading=row(8)
+	var title=label("Состав",15)
+	fill(title)
+	heading.add_child(title)
+	var edit=qa(button("Изменить состав",open_staff_editor.bind(int(cr.id),-1),false,44),"prep_edit_crew_"+str(int(cr.id)))
+	edit.add_theme_font_size_override("font_size",12)
+	edit.add_theme_stylebox_override("normal",style(Color("#1a333f"),Color("#31505a"),6,8))
+	heading.add_child(edit)
+	list.add_child(heading)
+	var members=column(7)
+	list.add_child(members)
 	for member in cr.members:
-		var person=sim.state.employees[int(member)]
-		var r=row(10)
-		r.add_child(portrait(int(member),47,56))
-		var c=column(3)
-		fill(c)
-		c.add_child(label(person.name,16))
-		c.add_child(label(sim.catalog.roles[int(person.service)]+" · ур. "+str(int(person.level))+"/5",12,COLORS[id]))
-		c.add_child(label("Усталость "+str(int(person.fatigue))+"%",11,MUTED if person.fatigue<=30 else GOLD))
-		r.add_child(c)
-		crew_list.add_child(r)
-	var supplies=panel(list,Color("#152832"),Color.TRANSPARENT,10)
-	var sr=row(8)
-	var stock_label=label("Материалы для выезда",12,MUTED)
-	fill(stock_label)
-	sr.add_child(stock_label)
-	sr.add_child(inline_label(str(int(sim.state.stock[id]))+" компл.",15,COLORS[id]))
-	supplies.add_child(sr)
-	# Actual shared service stock. This is not a fictional vehicle inventory.
+		crew_member(members,sim.state.employees[int(member)])
+	for slot in range(cr.members.size(),2):
+		var add=qa(button("+  Назначить сотрудника",open_staff_editor.bind(int(cr.id),-1),false,56),"prep_fill_crew_"+str(int(cr.id))+"_slot_"+str(slot))
+		add.add_theme_font_size_override("font_size",13)
+		add.add_theme_stylebox_override("normal",style(Color("#142a34"),Color("#39565d"),6,9))
+		members.add_child(add)
+	var supplies=row(8)
+	supplies.add_child(service_icon(service,20))
+	var stock=column(2)
+	fill(stock)
+	stock.add_child(label("Материалы · "+str(int(sim.state.stock[service]))+" компл.",13))
+	stock.add_child(label("На смену нужно "+str(service_plan(service).quantity),11,MUTED))
+	supplies.add_child(stock)
+	var store=qa(button("Пополнить",select_prep_tab.bind(2),false,44),"prep_open_materials")
+	store.add_theme_font_size_override("font_size",12)
+	supplies.add_child(store)
+	list.add_child(supplies)
 
-func person_card(list: Container, person: Dictionary):
-	var p=panel(list,Color("#192d37"),Color.TRANSPARENT,12)
-	var h=row(12)
-	h.add_child(portrait(int(person.id),68,81))
-	var c=column(5)
-	fill(c)
-	c.add_child(label(person.name,18))
-	c.add_child(label(sim.catalog.roles[int(person.service)],13,COLORS[int(person.service)]))
-	c.add_child(label("Стаж "+str(int(sim.catalog.people[int(person.id)][4]))+" лет · уровень "+str(int(person.level))+"/5",12,MUTED))
-	var crew_name="Без бригады"
-	for cr in sim.state.crews:
-		if person.id in cr.members:
-			crew_name="Бригада Б"+str(int(cr.id)+1)
-			break
-	c.add_child(label(crew_name,12,GREEN))
-	h.add_child(c)
-	p.add_child(h)
-	var status=row(8)
-	var text=label("Готов к смене" if person.fatigue<=90 else "Нужен отдых",12,GREEN if person.fatigue<=90 else GOLD)
+func crew_member(parent: Container, person: Dictionary):
+	var line=row(10)
+	line.add_child(portrait(int(person.id),48,57))
+	var text=column(2)
 	fill(text)
-	status.add_child(text)
-	status.add_child(inline_label("Усталость "+str(int(person.fatigue))+"%",11,MUTED))
-	p.add_child(status)
+	text.add_child(label(person.name,15))
+	text.add_child(label(sim.catalog.roles[int(person.service)],12,COLORS[int(person.service)]))
+	text.add_child(label("Уровень "+str(int(person.level))+"/5 · усталость "+str(int(person.fatigue))+"%",11,MUTED if person.fatigue<=30 else GOLD))
+	line.add_child(text)
+	parent.add_child(line)
 
-func material_card(list: Container, service: int):
-	var p=panel(list,Color("#192d37"),Color.TRANSPARENT,13)
-	var h=row(10)
-	h.add_child(service_icon(service,30))
-	var c=column(2)
-	fill(c)
-	c.add_child(label(ROLE_SHORT[service],18,COLORS[service]))
-	c.add_child(label("Комплекты материалов",11,MUTED))
-	h.add_child(c)
-	var quantity=row(4)
-	quantity.add_child(inline_label(str(int(sim.state.stock[service])),25,WHITE))
-	quantity.add_child(inline_label("/ 200",11,MUTED))
-	h.add_child(quantity)
-	p.add_child(h)
-	var supply_bar=ProgressBar.new()
-	supply_bar.max_value=200
-	supply_bar.value=sim.state.stock[service]
-	supply_bar.show_percentage=false
-	supply_bar.custom_minimum_size.y=4
-	supply_bar.add_theme_stylebox_override("background",style(Color("#0b1821"),Color.TRANSPARENT,2,0))
-	supply_bar.add_theme_stylebox_override("fill",style(COLORS[service],Color.TRANSPARENT,2,0))
-	p.add_child(supply_bar)
-	var buy=button("Купить 20  ·  "+money(sim.supply_cost(service)),buy_materials.bind(service),false,44)
-	buy.add_theme_stylebox_override("normal",style(Color("#223e4b"),Color("#365665"),6,8))
-	buy.add_theme_stylebox_override("hover",style(Color("#2b5060"),Color("#527583"),6,8))
+func person_card(parent: Container, person: Dictionary):
+	var crew=sim.employee_crew(int(person.id))
+	var target=crew if crew>=0 else crew_for_service(int(person.service))
+	var b=qa(button("",open_staff_editor.bind(target,int(person.id)),false,80),"prep_employee_"+str(int(person.id)))
+	b.add_theme_stylebox_override("normal",style(Color("#142731"),Color.TRANSPARENT,6,8))
+	parent.add_child(b)
+	var inside=MarginContainer.new()
+	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left","right","top","bottom"]:
+		inside.add_theme_constant_override("margin_"+side,8)
+	inside.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	b.add_child(inside)
+	var line=row(10)
+	line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	inside.add_child(line)
+	line.add_child(portrait(int(person.id),48,57))
+	var text=column(2)
+	fill(text)
+	text.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	text.add_child(label(person.name,15))
+	text.add_child(label(sim.catalog.roles[int(person.service)],11,COLORS[int(person.service)]))
+	text.add_child(label(("В резерве" if crew<0 else "Экипаж Б"+str(crew+1))+" · усталость "+str(int(person.fatigue))+"%",11,GOLD if crew<0 else MUTED))
+	line.add_child(text)
+	line.add_child(icon("chevron",16))
+
+func material_card(parent: Container, service: int):
+	var section=column(7)
+	parent.add_child(section)
+	var heading=row(9)
+	heading.add_child(service_icon(service,28))
+	var title=column(2)
+	fill(title)
+	title.add_child(label(ROLE_SHORT[service],16,COLORS[service]))
+	title.add_child(label("На смену: "+str(service_plan(service).quantity)+" компл.",11,MUTED))
+	heading.add_child(title)
+	heading.add_child(inline_label(str(int(sim.state.stock[service]))+" / 200",17,WHITE))
+	section.add_child(heading)
+	var bar=ProgressBar.new()
+	bar.max_value=200
+	bar.value=sim.state.stock[service]
+	bar.show_percentage=false
+	bar.custom_minimum_size.y=4
+	bar.add_theme_stylebox_override("background",style(Color("#172f3a"),Color.TRANSPARENT,2,0))
+	bar.add_theme_stylebox_override("fill",style(COLORS[service],Color.TRANSPARENT,2,0))
+	section.add_child(bar)
+	var buy=qa(button("Купить 20 · "+money(sim.supply_cost(service)),buy_materials.bind(service),false,44),"prep_buy_materials_"+str(service))
+	buy.add_theme_stylebox_override("normal",style(Color("#203b47"),Color("#355460"),6,8))
 	buy.disabled=sim.state.stock[service]>180 or sim.state.money<sim.supply_cost(service)
-	p.add_child(buy)
+	section.add_child(buy)
+	var separator=HSeparator.new()
+	separator.add_theme_stylebox_override("separator",style(Color("#203640"),Color.TRANSPARENT,0,0))
+	separator.custom_minimum_size.y=8
+	section.add_child(separator)
+
+func crew_for_service(service: int) -> int:
+	for crew in sim.state.crews:
+		if int(crew.service)==service:
+			return int(crew.id)
+	return 0
+
+func open_staff_editor(crew_id: int, person_id=-1):
+	editor_crew=crew_id
+	selected_crew=crew_id
+	editor_person=person_id
+	pending_notice=""
+	staff_editor()
+
+func close_staff_editor():
+	editor_crew=-1
+	editor_person=-1
+	pending_notice=""
+	prep()
+
+func choose_editor_crew(crew_id: int):
+	editor_crew=crew_id
+	selected_crew=crew_id
+	pending_notice=""
+	if editor_person>=0 and sim.employee_crew(editor_person)!=crew_id:
+		pending_notice=sim.assignment_reason(editor_person,crew_id)
+		notice_success=false
+	staff_editor()
+
+func staff_editor():
+	compact_root()
+	var crew: Dictionary=sim.state.crews[editor_crew]
+	var heading=row(9)
+	heading.add_child(qa(icon_button("back",close_staff_editor),"prep_back_editor"))
+	var title=column(2)
+	fill(title)
+	title.add_child(label("Состав экипажа",21))
+	title.add_child(label("Б"+str(editor_crew+1)+" · "+ROLE_SHORT[int(crew.service)],12,COLORS[int(crew.service)]))
+	heading.add_child(title)
+	heading.add_child(inline_label(str(crew.members.size())+" / 2",21,GREEN if crew.members.size()==2 else GOLD))
+	root.add_child(heading)
+	crew_selector(root,true)
+	var problem=sim.crew_readiness_reason(editor_crew)
+	root.add_child(label("Штат: 6 сотрудников · два человека на экипаж." if problem.is_empty() else problem,12,MUTED if problem.is_empty() else GOLD))
+	var list=scroll_content(root)
+	list.add_theme_constant_override("separation",7)
+	var people=sim.state.employees.duplicate()
+	people.sort_custom(func(a,b):return person_order(a,crew)<person_order(b,crew))
+	for person in people:
+		editor_person_row(list,person,crew)
+	show_notice(root)
+	root.add_child(qa(button("Готово",close_staff_editor,true,46),"prep_close_editor"))
+	emit_android_layout()
+
+func person_order(person: Dictionary, crew: Dictionary) -> int:
+	if int(person.id)==editor_person:
+		return -1
+	if int(person.id) in crew.members:
+		return int(person.id)
+	if int(person.service)==int(crew.service):
+		return 10+int(person.id)
+	return 20+int(person.id)
+
+func editor_person_row(parent: Container, person: Dictionary, crew: Dictionary):
+	var id=int(person.id)
+	var assigned=sim.employee_crew(id)
+	var member=assigned==int(crew.id)
+	var reason=sim.unassignment_reason(id,int(crew.id)) if member else sim.assignment_reason(id,int(crew.id))
+	var section=panel(parent,Color("#18323c") if id==editor_person else Color("#132630"),Color.TRANSPARENT,8)
+	var line=row(8)
+	line.add_child(portrait(id,44,52))
+	var text=column(2)
+	fill(text)
+	text.add_child(label(person.name,14))
+	text.add_child(label(sim.catalog.roles[int(person.service)],11,COLORS[int(person.service)]))
+	var state="В этом экипаже" if member else ("В резерве" if assigned<0 else "В экипаже Б"+str(assigned+1))
+	if int(person.service)!=int(crew.service):
+		state+=" · другой профиль"
+	text.add_child(label(state,10,GREEN if member else (GOLD if assigned<0 else MUTED)))
+	line.add_child(text)
+	var action=qa(button("Снять" if member else "Назначить",remove_employee.bind(id,int(crew.id)) if member else assign_employee.bind(id,int(crew.id)),false,44),("prep_remove_employee_"+str(id)) if member else ("prep_assign_employee_"+str(id)+"_crew_"+str(int(crew.id))))
+	action.add_theme_font_size_override("font_size",12)
+	action.add_theme_stylebox_override("normal",style(Color("#27444d") if member else Color("#21533f"),Color.TRANSPARENT,6,7))
+	action.disabled=not reason.is_empty()
+	action.tooltip_text=reason
+	line.add_child(action)
+	section.add_child(line)
+
+func show_notice(parent: Container):
+	notice=label(pending_notice,12,GREEN if notice_success else GOLD)
+	notice.visible=not pending_notice.is_empty()
+	parent.add_child(notice)
+
+func show_start_error(reason: String):
+	# The persistent start status already shows this exact engine rejection.
+	pending_notice="" if reason==sim.begin_reason() else reason
+	notice_success=false
+	editor_crew=-1
+	prep()
+
+func assign_employee(employee_id: int, crew_id: int):
+	var reason=sim.assignment_reason(employee_id,crew_id)
+	if not reason.is_empty() or not sim.assign_employee(employee_id,crew_id):
+		pending_notice=reason if not reason.is_empty() else sim.assignment_reason(employee_id,crew_id)
+		notice_success=false
+	else:
+		var saved=sim.save_game()
+		pending_notice="Сотрудник назначен в Б"+str(crew_id+1) if saved else "Состав изменён. Не удалось сохранить прогресс."
+		notice_success=saved
+	editor_person=employee_id
+	staff_editor()
+
+func remove_employee(employee_id: int, crew_id: int):
+	var reason=sim.unassignment_reason(employee_id,crew_id)
+	if not reason.is_empty() or not sim.unassign_employee(employee_id,crew_id):
+		pending_notice=reason if not reason.is_empty() else sim.unassignment_reason(employee_id,crew_id)
+		notice_success=false
+	else:
+		var saved=sim.save_game()
+		pending_notice="Сотрудник переведён в резерв" if saved else "Состав изменён. Не удалось сохранить прогресс."
+		notice_success=saved
+	editor_person=employee_id
+	staff_editor()
 
 func buy_materials(service: int):
 	if sim.procure(service):
 		var saved=sim.save_game()
 		pending_notice="Материалы поступили на склад" if saved else "Закупка выполнена. Не удалось сохранить прогресс."
+		notice_success=saved
 		prep()
 
 func maintain(id: int):
 	if sim.maintain(id):
 		var saved=sim.save_game()
 		pending_notice="Машина обслужена и заправлена" if saved else "Машина обслужена. Не удалось сохранить прогресс."
+		notice_success=saved
 		prep()

@@ -15,6 +15,8 @@ var sim
 var view
 var screen_name=""
 var prep_tab=0
+var debug_ui_revision=0
+var debug_ui_request=0
 var root:
 	get:
 		return view.root if is_instance_valid(view) else null
@@ -101,7 +103,10 @@ func select_prep_tab(n: int):
 	prep_tab=n
 	prep()
 func start_game():
-	sim.begin()
+	if not sim.begin():
+		if is_instance_valid(view) and view.has_method("show_start_error"):
+			view.show_start_error(sim.begin_reason())
+		return
 	sim.save_game()
 	dispatch_screen()
 # Test and input adapters: screen owns the dispatch interaction.
@@ -122,20 +127,31 @@ func _notification(what):
 # Debug APK automation reads observed control rectangles; no guessed tap points.
 # This emits layout metadata only and has no release or gameplay behavior.
 func debug_buttons_after_layout(target: Control):
+	debug_ui_request+=1
+	var request=debug_ui_request
 	for frame in range(3):
 		await get_tree().process_frame
-	if not is_instance_valid(target) or target!=view:
+	if request!=debug_ui_request or not is_instance_valid(target) or target!=view:
 		return
 	var buttons=[]
 	collect_debug_buttons(target,buttons)
-	print("UPRAVDOM_UI=",JSON.stringify({"screen":screen_name,"buttons":buttons}))
+	debug_ui_revision+=1
+	print("UPRAVDOM_UI=",JSON.stringify({"screen":screen_name,"revision":debug_ui_revision,"buttons":buttons,"save_path":ProjectSettings.globalize_path(Shift.SAVE_PATH)}))
 
 func collect_debug_buttons(node: Node,buttons: Array):
 	if node is Button and node.is_visible_in_tree() and not node.disabled:
 		var rect: Rect2=node.get_global_rect()
-		var transform=get_viewport().get_screen_transform()
-		var origin: Vector2=transform*rect.position
-		var end: Vector2=transform*rect.end
-		buttons.append({"text":node.text,"x":origin.x,"y":origin.y,"w":end.x-origin.x,"h":end.y-origin.y})
+		var visible_rect=rect.intersection(get_viewport_rect())
+		var ancestor=node.get_parent()
+		while ancestor is Control:
+			if ancestor.clip_contents:
+				visible_rect=visible_rect.intersection(ancestor.get_global_rect())
+			ancestor=ancestor.get_parent()
+		# A hidden/clipped scroll row must never become a guessed Android tap.
+		if visible_rect.has_area() and visible_rect.has_point(rect.get_center()):
+			var transform=get_viewport().get_screen_transform()
+			var origin: Vector2=transform*visible_rect.position
+			var end: Vector2=transform*visible_rect.end
+			buttons.append({"text":node.text,"action":node.get_meta("qa_action",""),"x":origin.x,"y":origin.y,"w":end.x-origin.x,"h":end.y-origin.y})
 	for child in node.get_children():
 		collect_debug_buttons(child,buttons)

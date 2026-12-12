@@ -16,7 +16,7 @@ var app
 var root: VBoxContainer
 var city
 var heading_font: FontVariation
-var staff_atlas: Texture2D = preload("res://assets/staff-start.webp")
+var staff_atlas: Texture2D = preload("res://assets/staff-portraits.png")
 var fleet_texture: Texture2D = preload("res://assets/fleet-reference.png")
 var fleet_old: Texture2D = preload("res://assets/fleet-atlas.webp")
 
@@ -152,7 +152,10 @@ func art(id: int) -> Texture2D:
 func portrait(id: int, w=46, h=54) -> TextureRect:
 	var t=AtlasTexture.new()
 	t.atlas=staff_atlas
-	t.region=Rect2((id%3)*64,floori(id/3.0)*76,64,76)
+	# The first row of the original supplied sheet is the existing six-person
+	# roster, in the same order as the previous 64x76 thumbnail atlas.
+	# Keep the original pixels and full portrait; crop only at display time.
+	t.region=Rect2(10+clampi(id,0,5)*240,10,220,260)
 	t.filter_clip=true
 	return image(t,w,h)
 

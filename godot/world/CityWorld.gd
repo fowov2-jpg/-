@@ -44,5 +44,5 @@ func set_view(center: Vector2,zoom: float):
 	camera.position=center
 	camera.zoom=Vector2(zoom,zoom)
 	camera.force_update_scroll()
-	roads.set_detail(zoom>=0.48)
+	roads.set_view(center,zoom,get_viewport_rect().size)
 	city_material.set_shader_parameter("detail",smoothstep(0.18,0.82,zoom))
