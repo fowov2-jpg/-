@@ -36,7 +36,7 @@ func menu():
 	resume.disabled=not FileAccess.file_exists(Shift.SAVE_PATH)
 	root.add_child(resume)
 	root.add_child(button("Настройки",app.settings,false,48))
-	root.add_child(label("Нативная тестовая версия  •  1.0 Dev 2",11,MUTED))
+	root.add_child(label("Нативная тестовая версия  •  1.0 Dev 3",11,MUTED))
 
 func settings():
 	clear("settings")

@@ -2,7 +2,11 @@ extends Control
 signal crew_selected(id: int)
 signal incident_selected
 var sim
-var textures: Array = []
+const WORLD = preload("res://world/CityWorld.tscn")
+var world_view: SubViewport
+var world_scene
+var camera_center=Vector2.INF
+var camera_zoom=-1.0
 var fleet: Texture2D
 var center = Vector2(2140,1600)
 var zoom = 0.30
@@ -19,8 +23,7 @@ const COLORS = [Color("#61bce9"),Color("#eac477"),Color("#72cf9d")]
 var old_fleet: Texture2D
 func setup(model):
 	sim = model
-	for name in sim.catalog.art:
-		textures.append(load("res://assets/districts/"+name))
+	setup_world()
 	fleet = load("res://assets/fleet-reference.png")
 	old_fleet=load("res://assets/fleet-atlas.webp")
 	for id in sim.catalog.areas[0].groups[0].ids:
@@ -29,7 +32,41 @@ func setup(model):
 	center = vec(sim.state.crews[0].point) + Vector2(0,100)
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	resized.connect(on_resize)
+	on_resize()
 	queue_redraw()
+func setup_world():
+	var container=SubViewportContainer.new()
+	container.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	container.stretch=true
+	container.show_behind_parent=true
+	add_child(container)
+	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	world_view=SubViewport.new()
+	world_view.world_2d=World2D.new()
+	world_view.disable_3d=true
+	world_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	container.add_child(world_view)
+	world_scene=WORLD.instantiate()
+	world_view.add_child(world_scene)
+	world_scene.setup(sim.catalog)
+func on_resize():
+	if sim==null or world_scene==null or size.x<2 or size.y<2:
+		return
+	zoom=maxf(zoom,minimum_zoom())
+	clamp_camera()
+	sync_camera(true)
+	queue_redraw()
+func minimum_zoom() -> float:
+	return maxf(0.035,maxf(size.x/float(sim.catalog.width),size.y/float(sim.catalog.height)))
+func sync_camera(force=false):
+	if not is_instance_valid(world_scene):
+		return
+	if force or center!=camera_center or zoom!=camera_zoom:
+		world_scene.set_view(center,zoom)
+		camera_center=center
+		camera_zoom=zoom
+		world_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 func fit_points(points: PackedVector2Array, padding: float):
 	if points.is_empty():
 		return
@@ -39,7 +76,7 @@ func fit_points(points: PackedVector2Array, padding: float):
 	center=bounds.get_center()
 	var available=Vector2(maxf(size.x,330),maxf(size.y,330))-Vector2(padding,padding)
 	zoom=clampf(minf(available.x/maxf(100,bounds.size.x),available.y/maxf(100,bounds.size.y)),0.035,0.9)
-	zoom=maxf(zoom,maxf(size.x/sim.catalog.width,size.y/sim.catalog.height))
+	zoom=maxf(zoom,minimum_zoom())
 	clamp_camera()
 	queue_redraw()
 func fit_area():
@@ -54,7 +91,8 @@ func fit_dispatch():
 		var home=sim.catalog.homes[int(h.id)]
 		points.append(Vector2(home.x,home.y))
 	fit_points(points,115)
-	zoom=minf(zoom,0.55)
+	zoom=maxf(minimum_zoom(),minf(zoom,0.55))
+	clamp_camera()
 	queue_redraw()
 func vec(a) -> Vector2:
 	return Vector2(float(a[0]),float(a[1]))
@@ -62,7 +100,7 @@ func project(p: Vector2) -> Vector2:
 	return (p-center)*zoom+size/2
 func change_zoom(f: float,anchor: Vector2):
 	var world: Vector2 = center+(anchor-size/2)/zoom
-	zoom = clampf(zoom*f,0.035,1.25)
+	zoom = clampf(zoom*f,minimum_zoom(),1.25)
 	center = world-(anchor-size/2)/zoom
 	clamp_camera()
 	queue_redraw()
@@ -95,9 +133,6 @@ func pose(cr: Dictionary) -> Dictionary:
 			if cr.status == "repair":
 				return path_pose(c.out,1.0)
 	return {"point":vec(cr.point),"angle":-PI/2}
-func region(tex: Texture2D,dst: Rect2,src: Rect2):
-	var scale = Vector2(tex.get_width()/1536.0,tex.get_height()/1024.0)
-	draw_texture_rect_region(tex,dst,Rect2(src.position*scale,src.size*scale))
 func marker(p: Vector2,service: int,critical: bool):
 	var color=COLORS[service]
 	draw_circle(p+Vector2(0,2),18,Color(0,0,0,.32))
@@ -120,75 +155,10 @@ func caption_at(p: Vector2,text: String,color: Color):
 	draw_rect(box,color,false,1)
 	draw_string(font,p+Vector2(-w/2+5,4),text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,Color("#edf3ee"))
 func _draw():
-	if sim == null or textures.is_empty():
+	if sim == null or not is_instance_valid(world_scene):
 		return
-	var tw: float = sim.catalog.tile_width
-	var th: float = sim.catalog.tile_height
-	var screen = Rect2(Vector2.ZERO,size)
-	for i in range(sim.catalog.layouts.size()):
-		var layout: Dictionary = sim.catalog.layouts[i]
-		var point = project(Vector2(float(layout.col)*tw,float(layout.row)*th))
-		var dst = Rect2(point,Vector2(tw,th)*zoom)
-		if not screen.intersects(dst):
-			continue
-		if layout.river != null:
-			if layout.river.flip:
-				draw_set_transform(point+Vector2(tw*zoom,0),0,Vector2(-1,1))
-				region(textures[int(layout.kind)],Rect2(Vector2.ZERO,dst.size),Rect2(60,76,tw,th))
-				draw_set_transform(Vector2.ZERO)
-			else:
-				region(textures[int(layout.kind)],dst,Rect2(60,76,tw,th))
-		else:
-			for q in range(4):
-				var y = 434 if q>=2 else 0
-				var x = (q%2)*708
-				var h = 440 if q>=2 else 434
-				region(textures[int(layout.quarters[q])],Rect2(point+Vector2(x,y)*zoom,Vector2(708,h)*zoom),Rect2(60+x,76+y,708,h))
-	# Actual original road axes and road-edge/centre paint.
-	var xs=[]
-	var ys=[]
-	for i in range(17):
-		xs.append(i*708.0)
-	for i in range(8):
-		for dy in [0,434]:
-			ys.append(i*874.0+dy)
-	ys.append(float(sim.catalog.height))
-	for x in xs:
-		var p=project(Vector2(x,0))
-		var q=project(Vector2(x,sim.catalog.height))
-		if p.x < -40 or p.x > size.x+40:
-			continue
-		draw_line(p,q,Color("#a8a598"),maxf(1,52*zoom))
-		draw_line(p,q,Color("#585f60"),maxf(1,46*zoom))
-		if zoom>=0.15:
-			draw_dashed_line(Vector2(p.x,maxf(p.y,-10)),Vector2(q.x,minf(q.y,size.y+10)),Color("#c4c7bb"),maxf(.6,zoom),maxf(4,11*zoom),true)
-	for y in ys:
-		var p=project(Vector2(0,y))
-		var q=project(Vector2(sim.catalog.width,y))
-		if p.y < -40 or p.y > size.y+40:
-			continue
-		draw_line(p,q,Color("#a8a598"),maxf(1,52*zoom))
-		draw_line(p,q,Color("#585f60"),maxf(1,46*zoom))
-		if zoom>=0.15:
-			draw_dashed_line(Vector2(maxf(p.x,-10),p.y),Vector2(minf(q.x,size.x+10),q.y),Color("#c4c7bb"),maxf(.6,zoom),maxf(4,11*zoom),true)
-	if zoom>=0.25:
-		for x in xs:
-			for y in ys:
-				var p=project(Vector2(x,y))
-				if not screen.grow(20).has_point(p):
-					continue
-				draw_rect(Rect2(p-Vector2(23,23)*zoom,Vector2(46,46)*zoom),Color("#585f60"))
-				for k in range(-16,17,5):
-					for side in [-1,1]:
-						draw_rect(Rect2(p+Vector2(k,side*29)*zoom,Vector2(3,8)*zoom),Color("#d4d7cc"))
-						draw_rect(Rect2(p+Vector2(side*29,k)*zoom,Vector2(8,3)*zoom),Color("#d4d7cc"))
-	for b in sim.catalog.bridges:
-		var p = project(Vector2(b.x,b.y))
-		draw_set_transform(p,float(b.angle))
-		draw_rect(Rect2(-b.length*zoom/2,-25*zoom,b.length*zoom,50*zoom),Color("#687174"))
-		draw_set_transform(Vector2.ZERO)
-	# Suppress high-frequency background contrast, retaining the original art.
-	draw_rect(screen,Color(0.045,0.10,0.13,0.18))
+	sync_camera()
+	var screen=Rect2(Vector2.ZERO,size)
 	if overview:
 		var hull=Geometry2D.convex_hull(district_points)
 		var boundary=PackedVector2Array()
@@ -217,12 +187,18 @@ func _draw():
 		draw_circle(p,3,Color("#80d9b2"))
 	for c in sim.state.calls:
 		var p = project(vec(c.point))
-		if c.status == "travel" or c.status == "repair":
+		var eligible=selected>=0 and sim.reason(selected)==""
+		var color=COLORS[int(c.service)]
+		if c.status == "travel" or c.status == "repair" or eligible:
 			var pts = PackedVector2Array()
 			for v in c.out:
 				pts.append(project(vec(v)))
 			if pts.size()>1:
-				draw_polyline(pts,Color("#68c8ed"),3.0,true)
+				draw_polyline(pts,Color("#0c1d2c"),6.0,true)
+				draw_polyline(pts,color if c.status!="new" else Color(color.r,color.g,color.b,0.66),3.0,true)
+		if eligible:
+			draw_circle(p,26,Color(0.36,0.85,0.61,0.18))
+			draw_arc(p,23,0,TAU,40,Color("#9aeab9"),2.0,true)
 		marker(p,int(c.service),c.priority>=3 or sim.state.minute>c.due)
 		if zoom>0.22:
 			caption_at(p+Vector2(0,-30),str(maxi(0,int(c.due-sim.state.minute)))+" мин",COLORS[int(c.service)])
@@ -232,7 +208,7 @@ func _draw():
 		var v: Dictionary = sim.state.vehicles[int(cr.vehicle)]
 		var model: Dictionary = sim.catalog.models.filter(func(m):return m.id==v.model)[0]
 		var a: Array = model.art.rect
-		var l = clampf(model.length*zoom,24,100)
+		var l = clampf(model.length*zoom,18,100)
 		var w = l*float(a[2])/float(a[3])
 		if int(cr.id)==selected:
 			draw_circle(p,maxf(19,l*.6),Color("#6bdeb738"))
@@ -240,12 +216,22 @@ func _draw():
 		draw_set_transform(p,float(pp.angle)+PI/2)
 		draw_texture_rect_region(fleet if model.art.kind=="topdown" else old_fleet,Rect2(-w/2,-l/2,w,l),Rect2(a[0],a[1],a[2],a[3]))
 		draw_set_transform(Vector2.ZERO)
-		caption_at(p+Vector2(0,l*.5+12),"Б"+str(int(cr.id)+1),COLORS[int(cr.service)])
+		var side=1 if int(cr.id)%2==0 else -1
+		var tag=p+Vector2(side*(w/2+17),0)
+		draw_line(p+Vector2(side*w/2,0),tag-Vector2(side*12,0),COLORS[int(cr.service)],1,true)
+		caption_at(tag,"Б"+str(int(cr.id)+1),COLORS[int(cr.service)])
 func tap(p: Vector2):
 	if overview:
 		return
+	# After selection, an incident wins an overlapping hit. Otherwise
+	# the nearest actual vehicle is selected without moving its world point.
+	if selected>=0:
+		for c in sim.state.calls:
+			if p.distance_to(project(vec(c.point))) < 25:
+				incident_selected.emit()
+				return
 	var nearest = -1
-	var distance = 23.0
+	var distance = 24.0
 	for cr in sim.state.crews:
 		var d = p.distance_to(project(pose(cr).point))
 		if d < distance:
@@ -280,8 +266,13 @@ func _gui_input(event):
 			var before: float = old[0].distance_to(old[1])
 			fingers[event.index]=event.position
 			var now = fingers.values()
+			var previous_mid: Vector2=(old[0]+old[1])/2
+			var new_mid: Vector2=(now[0]+now[1])/2
 			if before>1:
-				change_zoom(now[0].distance_to(now[1])/before,(now[0]+now[1])/2)
+				change_zoom(now[0].distance_to(now[1])/before,previous_mid)
+				center-=(new_mid-previous_mid)/zoom
+				clamp_camera()
+				queue_redraw()
 		else:
 			fingers[event.index]=event.position
 			if event.position.distance_to(down_at)>12:

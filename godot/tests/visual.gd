@@ -34,9 +34,28 @@ func run():
 	await capture("03-materials")
 	game.select_prep_tab(0)
 	game.start_game()
-	game.select_crew(1)
+	await process_frame
+	await process_frame
+	if game.city.size.y/game.size.y<0.70:
+		push_error("Map area below 70% in collapsed mode: "+str(game.city.size.y/game.size.y))
+		quit(1)
+		return
+	print("Dispatch map ratio: ",game.city.size.y/game.size.y)
 	await capture("04-dispatch")
-	game.send_crew()
+	var call=game.sim.state.calls[0]
+	game.select_crew(0)
+	game.city.tap(game.city.project(game.city.vec(call.point)))
+	if call.status!="new":
+		push_error("Wrong crew was dispatched")
+		quit(1)
+		return
+	game.select_crew(1)
+	await capture("04-incident-ready")
+	game.city.tap(game.city.project(game.city.vec(call.point)))
+	if call.status!="travel":
+		push_error("Two-tap dispatch did not assign crew")
+		quit(1)
+		return
 	game.sim.tick()
 	game.refresh()
 	await capture("05-vehicle-enroute")

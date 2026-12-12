@@ -10,8 +10,10 @@ var rack_labels: Array = []
 var rack_buttons: Array = []
 var speed_buttons: Array = []
 var call_sheet: PanelContainer
+var progress: ProgressBar
+var status_line: Label
 var call_summary: Button
-var call_open = true
+var call_open = false
 var selected = -1
 var playing = false
 var speed = 1
@@ -38,12 +40,12 @@ func dispatch_screen():
 	root.offset_top=0
 	root.offset_bottom=-8
 	root.add_theme_constant_override("separation",5)
-	var top=panel(root,Color("#122332"),Color("#2a4555"),9)
+	var top=panel(root,Color("#122332"),Color("#2a4555"),6)
 	var h=row(8)
 	var left=column(0)
 	fill(left)
-	left.add_child(label("ДЕНЬ 01 · ДИСПЕТЧЕРСКАЯ",10,GREEN))
-	clock=label("",24)
+	left.add_child(inline_label("СМЕНА 01",10,GREEN))
+	clock=label("",23)
 	left.add_child(clock)
 	h.add_child(left)
 	var right=column(0)
@@ -61,7 +63,7 @@ func dispatch_screen():
 	speed_buttons=[]
 	for n in [0,1,2,4]:
 		var b=flat_button("Ⅱ" if n==0 else str(n)+"×",set_speed.bind(n),44)
-		b.custom_minimum_size.y=38
+		b.custom_minimum_size.y=44
 		speed_buttons.append(b)
 		control.add_child(b)
 	top.add_child(control)
@@ -93,18 +95,13 @@ func dispatch_screen():
 	root.add_child(bottom)
 	var stack=column(6)
 	bottom.add_child(stack)
-	var rh=row(6)
-	var available=label("ЭКИПАЖИ",10,MUTED)
-	fill(available)
-	rh.add_child(available)
-	rh.add_child(inline_label("Машина → заявка",11,MUTED))
-	stack.add_child(rh)
+	
 	rack=row(5)
 	rack_buttons=[]
 	rack_labels=[]
 	for cr in sim.state.crews:
 		var id=int(cr.id)
-		var b=button("",select_crew.bind(id),false,62)
+		var b=button("",select_crew.bind(id),false,55)
 		fill(b)
 		var b_body=row(5)
 		b_body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -126,17 +123,32 @@ func dispatch_screen():
 		rack.add_child(b)
 		rack_buttons.append(b)
 	stack.add_child(rack)
-	call_summary=button("Заявка",toggle_call,false,40)
+	call_summary=button("Заявка",toggle_call,false,44)
 	stack.add_child(call_summary)
 	call_sheet=PanelContainer.new()
 	call_sheet.add_theme_stylebox_override("panel",style(Color("#152b39"),Color("#456477"),10,10))
-	stack.add_child(call_sheet)
-	var sheet=column(7)
+	map_holder.add_child(call_sheet)
+	call_sheet.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	call_sheet.offset_left=8
+	call_sheet.offset_right=-8
+	call_sheet.offset_bottom=-8
+	call_sheet.offset_top=-195
+	call_sheet.grow_vertical=Control.GROW_DIRECTION_BEGIN
+	var sheet=column(5)
 	call_sheet.add_child(sheet)
-	call_title=label("",19)
+	status_line=label("",11,GREEN)
+	sheet.add_child(status_line)
+	call_title=label("",18)
 	sheet.add_child(call_title)
 	call_detail=label("",12,MUTED)
 	sheet.add_child(call_detail)
+	progress=ProgressBar.new()
+	progress.max_value=100
+	progress.show_percentage=false
+	progress.custom_minimum_size.y=8
+	progress.add_theme_stylebox_override("background",style(Color("#0b1821"),Color("#0b1821"),3,0))
+	progress.add_theme_stylebox_override("fill",style(GREEN,GREEN,3,0))
+	sheet.add_child(progress)
 	action=button("Назначить",send_crew,true,46)
 	sheet.add_child(action)
 	refresh()
@@ -153,12 +165,17 @@ func on_incident_tap():
 		refresh()
 
 func select_crew(id: int):
-	selected=id
-	city.selected=id
+	if id<0 or id>=sim.state.crews.size():
+		return
+	# A busy unit cannot be accidentally dispatched again.
+	selected=id if sim.state.crews[id].status=="idle" else -1
+	city.selected=selected
 	refresh()
 
 func send_crew():
 	if sim.dispatch(selected):
+		selected=-1
+		city.selected=-1
 		sim.save_game()
 	refresh()
 
@@ -171,7 +188,7 @@ func refresh():
 		rack_labels[i].text=STATUS[cr.status]
 		rack_buttons[i].add_theme_stylebox_override("normal",style(Color("#244a40") if selected==i else PANEL,COLORS[i] if selected==i else LINE,8,4))
 	if sim.state.calls.is_empty():
-		call_summary.text="Нет активных заявок   •   "+str(sim.state.results.size())+"/3 выполнено"
+		call_summary.text="Нет активных заявок   •   "+str(sim.state.results.size())+"/3 завершено"
 		call_sheet.visible=false
 		action.disabled=true
 	else:
@@ -180,16 +197,26 @@ func refresh():
 		call_summary.text=("▾  " if call_open else "▸  ")+status[c.status]+"  ·  "+ROLE_SHORT[int(c.service)]
 		call_sheet.visible=call_open
 		call_title.text=c.title
-		var normative=maxi(0,int(c.due-sim.state.minute))
-		call_detail.text=c.address+"\n"+sim.catalog.roles[int(c.service)]+" · срок "+str(normative)+" мин"
-		if c.status!="new":
-			call_detail.text+=" · осталось "+str(int(c.remaining))+" мин"
-		else:
-			var eta=int(c.travel+(c.rush if minute<90 or minute>390 else 0))
-			call_detail.text+="\nПриоритет "+str(int(c.priority))+"/3 · "+str(int(c.quantity))+" компл. · ETA "+str(eta)+" мин"
+		var normative=int(c.due-sim.state.minute)
+		var service=int(c.service)
+		status_line.text=status[c.status]+"   •   ПРИОРИТЕТ "+str(int(c.priority))+"/3"
+		status_line.add_theme_color_override("font_color",GOLD if normative<=0 or c.priority>=3 else COLORS[service])
+		call_detail.text=c.address+"\n"+sim.catalog.roles[service]+" · "+str(int(c.quantity))+" компл. · "+("Просрочено "+str(-normative) if normative<0 else "Срок "+str(normative))+" мин"
 		var reason=sim.reason(selected)
-		action.disabled=reason!=""
-		action.text="НАЗНАЧИТЬ Б"+str(selected+1)+"   ›" if reason=="" else reason
+		progress.visible=c.status!="new"
+		action.visible=c.status=="new"
+		if c.status=="new":
+			var eta=int(c.travel+(c.rush if minute<90 or minute>390 else 0))
+			var eligible=[]
+			for cr in sim.state.crews:
+				if sim.reason(int(cr.id))=="":
+					eligible.append("Б"+str(int(cr.id)+1))
+			call_detail.text+="\n"+("Готова "+", ".join(eligible)+" · ETA "+str(eta)+" мин" if not eligible.is_empty() else "Нет готового экипажа")
+			action.disabled=reason!=""
+			action.text="НАЗНАЧИТЬ Б"+str(selected+1)+"   ›" if reason=="" else reason
+		else:
+			call_detail.text+="\n"+("Прибытие через " if c.status=="travel" else "Работы завершатся через ")+str(int(c.remaining))+" мин"
+			progress.value=100.0*(1.0-float(c.remaining)/maxf(1.0,c.total))
 	city.queue_redraw()
 
 func _process(delta):
@@ -202,7 +229,7 @@ func _process(delta):
 		sim.tick()
 		if sim.state.cursor>previous_cursor:
 			playing=false
-			call_open=true
+			call_open=false
 			sim.save_game()
 			update_speed()
 		if sim.state.phase=="report":

@@ -58,6 +58,10 @@ jobs:
           GODOT_SCREEN_DIR="$PWD/native-screens/narrow" xvfb-run -a godot --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 344x740 --script res://tests/visual.gd 2>&1 | tee godot-visual-narrow.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-visual-narrow.log; then exit 1; fi
           test -s native-screens/narrow/04-dispatch.png
+          mkdir -p native-screens/standard
+          GODOT_SCREEN_DIR="$PWD/native-screens/standard" xvfb-run -a godot --path godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 360x800 --script res://tests/visual.gd 2>&1 | tee godot-visual-standard.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-visual-standard.log; then exit 1; fi
+          test -s native-screens/standard/04-dispatch.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
