@@ -1,8 +1,8 @@
 import {ART,DW,DH,TW,TH,SIDE,district,districtOrigin,DISTRICT_NAMES,missions,parkingBay,depot} from './campaign-city.js';
-import {FLEET_ART,FLEET_IMAGE} from './fleet-art.js';
+import {FLEET_ART,FLEET_IMAGE,CLASSIC_FLEET_IMAGE,classicVehicleArt} from './fleet-art.js';
 import {VEHICLE_MODELS} from './content.js';
 import {drawRoads} from './campaign-roads-art.js';
-import {drivingPose,equipmentState,drawRig,drawVehicleLights,drawWorksite,drawBasicVehicle} from './vehicle-motion.js';
+import {drivingPose,equipmentState,drawVehicleLights,drawWorksite,drawBasicVehicle} from './vehicle-motion.js';
 import {TrafficController,drawTrafficCar} from './city-traffic.js';
 import {placeEdgeIndicators} from './map-annotations.js';
 import {drawTerrain,terrainKey} from './campaign-terrain.js';
@@ -30,8 +30,16 @@ function EFFECTIVE_SERVICE(c,s){if(s.operations)return SCENARIOS[c.kind].service
 const trafficController=new TrafficController();
 const thumbnails=new Map();
 const sceneCache=new WeakMap();
-const images=[],fleet=new Image();fleet.src=new URL(FLEET_IMAGE,import.meta.url).href;
-export function loadArt(redraw){for(let i=0;i<ART.length;i++){const im=new Image();images[i]=im;im.onload=()=>{thumbnails.clear();redraw();};im.onerror=redraw;im.src=new URL('./assets/districts/'+ART[i],import.meta.url).href;}fleet.onload=redraw;loadBlenderArt(redraw);}
+const images=[],fleet=new Image(),classicFleet=new Image();fleet.src=new URL(FLEET_IMAGE,import.meta.url).href;
+classicFleet.src=new URL(CLASSIC_FLEET_IMAGE,import.meta.url).href;
+const fleetReady=()=>[fleet,classicFleet].every(im=>im.complete&&im.naturalWidth);
+function drawClassicVehicle(ctx,id,length,width,angle){
+ const art=classicVehicleArt(id,angle);if(!art)return false;
+ const im=art.kind==='topdown'?fleet:classicFleet;if(!im.complete||!im.naturalWidth)return false;
+ const [x,y,w,h]=art.rect,ww=art.kind==='topdown'?width:length,hh=art.kind==='topdown'?length:length*h/w;
+ ctx.save();ctx.rotate(art.rotation);ctx.drawImage(im,x,y,w,h,-ww/2,-hh/2,ww,hh);ctx.restore();return true;
+}
+export function loadArt(redraw){for(let i=0;i<ART.length;i++){const im=new Image();images[i]=im;im.onload=()=>{thumbnails.clear();redraw();};im.onerror=redraw;im.src=new URL('./assets/districts/'+ART[i],import.meta.url).href;}fleet.onload=fleet.onerror=classicFleet.onload=classicFleet.onerror=redraw;loadBlenderArt(redraw);}
 function thumbnail(city){
  if(!images.every(i=>i.complete&&i.naturalWidth))return null;
  const key=terrainKey(city);if(thumbnails.has(key))return thumbnails.get(key);
@@ -144,7 +152,7 @@ export function render(canvas,s,view,{selected=null,selectedCrew=null,labels=tru
    view.hits.unshift({kind:'call',id:item.call.mission,x:x-22,y:y-22,w:44,h:44});
   }
   canvas.dataset.edgeCalls=String(edgeCalls.length);
-  const cards=[];
+  const cards=[],fleetArtwork=[];
   for(const cr of s.crews){const pair=s.operations?assignmentFor(s,cr.id):null,c=s.operations?(pair?{...pair.assignment,mission:pair.call.mission,home:pair.call.home}:null):s.calls.find(c=>c.crew===cr.id),v=s.vehicles.find(v=>v.id===cr.vehicle),sprite=FLEET_ART[v.model],model=VEHICLE_MODELS.find(m=>m.id===v.model),pose=cr.status==='returning'&&cr.returnTrip?drivingPose(cr.returnTrip.path,(cr.returnTrip.total-cr.returnTrip.remaining+(motion?progress:0))/cr.returnTrip.total):c?.status==='travel'?drivingPose(c.path,(c.total-c.remaining+(motion?progress:0))/c.total):{point:cr.point,angle:cr.angle??-Math.PI/2},p=project(crewDisplayPoint(s,cr,c,pose,motion?progress:0));
    if(cr.status==='returning'&&cr.id===selectedCrew&&cr.returnTrip){
     ctx.beginPath();cr.returnTrip.path.forEach((pt,i)=>{const q=project(pt);i?ctx.lineTo(...q):ctx.moveTo(...q);});
@@ -153,15 +161,17 @@ export function render(canvas,s,view,{selected=null,selectedCrew=null,labels=tru
    fleetPoses.push({id:cr.id,point:pose.point,angle:pose.angle});if(!visible(p[0]-220,p[1]-220,440,440))continue;
    const frame=equipmentState(model,c?.status==='waiting'?null:c,progress,motion&&equipment);rigs.push({id:cr.id,kind:model.kind??'service',...frame});
    ctx.save();ctx.translate(...p);
-   const art=BLENDER_MODELS[v.model],l=Math.max(18,Math.min(144,(sprite?.length??art?.worldLength??54)*view.scale)),ww=l*(art?art.width/art.metres:sprite?sprite.rect[2]/sprite.rect[3]:.47),working=frame.phase!=='stowed'&&frame.phase!=='inspection';
+   const art=BLENDER_MODELS[v.model],l=Math.max(18,Math.min(144,(sprite?.length??art?.worldLength??54)*view.scale)),ww=l*(sprite?sprite.rect[2]/sprite.rect[3]:art?art.width/art.metres:.47);
    const target=c?project([city.homes[c.home??c.mission].x,city.homes[c.home??c.mission].y]):null;
    const aim=target?Math.atan2(target[1]-p[1],target[0]-p[0]):pose.angle;
-   const detailed=drawBlenderVehicle(ctx,v.model,frame,l,pose.angle,aim);
+   // Static original drawings are authoritative in transit and at rest.
+   // Deployed specialized rigs retain their detailed animated Blender render:
+   // the original flattened PNG has no independently movable mechanism layer.
+   const animated=!!art?.rig&&frame.deployment>0&&drawBlenderVehicle(ctx,v.model,frame,l,pose.angle,aim);
+   const classic=!animated&&drawClassicVehicle(ctx,v.model,l,ww,pose.angle);
+   fleetArtwork.push({id:cr.id,model:v.model,source:animated?'animated-rig':classic?'classic':'fallback'});
    ctx.rotate(pose.angle+Math.PI/2);
-   if(!detailed){
-    if(working)drawRig(ctx,model,frame,l,ww,motion?clock:0,['#58bfee','#f4cd62','#61d9a0'][cr.service],aim-pose.angle-Math.PI/2);
-    else if(sprite&&fleet.complete&&fleet.naturalWidth){const [x,y,sw,sh]=sprite.rect;ctx.drawImage(fleet,x,y,sw,sh,-ww/2,-l/2,ww,l);}else drawBasicVehicle(ctx,l,ww,model.id,['#58bfee','#f4cd62','#61d9a0'][cr.service]);
-   }
+   if(!animated&&!classic)drawBasicVehicle(ctx,l,ww,model.id,['#58bfee','#f4cd62','#61d9a0'][cr.service]);
    drawVehicleLights(ctx,l,ww,motion?clock:0,{braking:pose.braking,turning:pose.turning,working:!!c&&(s.operations?c.status==='repair':c.status!=='travel')});
    if(c&&!drawBlenderWorksite(ctx,v.model,l,ww,c,cr.service,clock,progress,motion&&equipment,aim-pose.angle-Math.PI/2))drawWorksite(ctx,l,ww,c,cr.service,clock,progress,motion&&equipment,aim-pose.angle-Math.PI/2);ctx.restore();
    // The actual sprite is the unit icon. Show a concise designation only;
@@ -169,7 +179,7 @@ export function render(canvas,s,view,{selected=null,selectedCrew=null,labels=tru
    const isSelected=cr.id===selectedCrew||c?.mission===selected;
    const color=cr.id===selectedCrew?'#e9c58d':cr.status==='idle'?'#a1c9b4':cr.status==='returning'?'#9ac9e1':'#e9c58d';
    const bw=30,bh=19;
-   const halfX=(Math.abs(Math.cos(pose.angle))*l+Math.abs(Math.sin(pose.angle))*ww)/2,halfY=(Math.abs(Math.sin(pose.angle))*l+Math.abs(Math.cos(pose.angle))*ww)/2;
+   const halfX=!sprite&&classic?l*.7:(Math.abs(Math.cos(pose.angle))*l+Math.abs(Math.sin(pose.angle))*ww)/2,halfY=!sprite&&classic?l*.7:(Math.abs(Math.sin(pose.angle))*l+Math.abs(Math.cos(pose.angle))*ww)/2;
    const right=Math.max(13,halfX+5),left=-right-bw,above=-halfY-bh-5,below=halfY+5;
    const positions=[[-bw/2,above],[-bw/2,below],[right,-bh/2],[left,-bh/2],[right,above],[left,below]];
    const candidates=positions.map(([dx,dy])=>({x:Math.max(3,Math.min(w-bw-3,p[0]+dx)),y:Math.max(45,Math.min(h-bh-8,p[1]+dy)),w:bw,h:bh}));
@@ -184,6 +194,6 @@ export function render(canvas,s,view,{selected=null,selectedCrew=null,labels=tru
 
   }
  }
- canvas.dataset.graphics=blenderArtReady()?'blender':'loading';
- ctx.textBaseline='alphabetic';canvas.dataset.tiles=tileCount;canvas.dataset.lod=view.scale<.025?'district':'street';canvas.dataset.renderer=images.length===ART.length&&images.every(i=>i.complete&&i.naturalWidth)&&blenderArtReady()?'ready':'loading';canvas.dataset.equipment=JSON.stringify(rigs);canvas.dataset.fleet=JSON.stringify(fleetPoses);canvas.dataset.motionClock=String(clock);canvas.dataset.positions=s.version===9?'999':s.operations?.career?'99':'999';canvas.dataset.districtCapacity=s.version===9?String(s.operations.territory.transition?999:Territory.layout(s).capacity):s.operations?.career?'99':'999';canvas.dataset.region=String(s.region);canvas.dataset.camera=JSON.stringify({x:view.x,y:view.y,scale:view.scale});canvas.dataset.markers=JSON.stringify(view.hits.filter(h=>h.kind==='call'||h.kind==='crew'));canvas.dataset.operations=s.operations?'original-art':'classic';
+ canvas.dataset.graphics=blenderArtReady()&&fleetReady()?'classic-fleet':'loading';canvas.dataset.fleetArtwork=JSON.stringify(fleetArtwork);
+ ctx.textBaseline='alphabetic';canvas.dataset.tiles=tileCount;canvas.dataset.lod=view.scale<.025?'district':'street';canvas.dataset.renderer=images.length===ART.length&&images.every(i=>i.complete&&i.naturalWidth)&&blenderArtReady()&&fleetReady()?'ready':'loading';canvas.dataset.equipment=JSON.stringify(rigs);canvas.dataset.fleet=JSON.stringify(fleetPoses);canvas.dataset.motionClock=String(clock);canvas.dataset.positions=s.version===9?'999':s.operations?.career?'99':'999';canvas.dataset.districtCapacity=s.version===9?String(s.operations.territory.transition?999:Territory.layout(s).capacity):s.operations?.career?'99':'999';canvas.dataset.region=String(s.region);canvas.dataset.camera=JSON.stringify({x:view.x,y:view.y,scale:view.scale});canvas.dataset.markers=JSON.stringify(view.hits.filter(h=>h.kind==='call'||h.kind==='crew'));canvas.dataset.operations=s.operations?'original-art':'classic';
 }

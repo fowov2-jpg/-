@@ -65,20 +65,20 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
    const click=cmd=>page.locator(`[data-cmd="${cmd}"]`).filter({visible:true}).first().click();
    const capture=async name=>{assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,name+' overflow');await page.screenshot({path:`test-results/blender/${width}-${name}.png`});report.screens.push(width+'-'+name);};
    await page.evaluate(raw=>window.dispatchEvent(new CustomEvent('upravdom-import',{detail:raw})),E.encode(E.freshCompany(112)));
-   await page.locator('.dispatchCrew').first().waitFor();await capture('crews');
+   await page.locator('.dispatchCrew').first().waitFor();assert.equal(await page.locator('.dispatchCrew .vehiclePhoto[data-art^=classic-]').count(),3);await capture('crews');
    const s=E.freshCompany(112);E.start(s);s.calls=[];s.cursor=0;s.done=[];s.operations.planIndex=0;s.operations.shift.schedule=[];s.operations.shift.admitted=0;
    E.Operations.issue(s,'flood',s.operations.houses[1].id);E.answer(s,0,'risk');E.answer(s,0,'local');for(const cr of s.crews)E.dispatch(s,0,cr.id);E.tick(s,40);E.decode(E.encode(s));
    await page.evaluate(raw=>window.dispatchEvent(new CustomEvent('upravdom-import',{detail:raw})),E.encode(s));
-   await page.locator('#campaignMap[data-renderer=ready][data-graphics=blender]').waitFor();
+   await page.locator('#campaignMap[data-renderer=ready][data-graphics=classic-fleet]').waitFor();
    await click('prep');await page.locator('[data-cmd=op-locateCrew]').first().click();
-   assert.equal(await page.locator('.opRackVehicle [data-view=overhead]').count(),3);
+   assert.equal(await page.locator('.opRackVehicle [data-view=overhead][data-art^=classic-]').count(),3);
    const canvas=page.locator('#campaignMap'),box=await canvas.boundingBox();await page.mouse.move(box.x+box.width/2,box.y+box.height*.55);await page.mouse.wheel(0,-650);await page.waitForTimeout(180);
    if(await page.locator('[data-cmd=deselect]').isVisible())await click('deselect');
    await capture('joint-worksite');
    const frozen=await canvas.evaluate(n=>n.toDataURL());await page.waitForTimeout(350);assert.equal(await canvas.evaluate(n=>n.toDataURL()),frozen,'Paused art moved');
    await click('plan');await page.locator('[data-cmd=territory-tab][data-tab=houses]').click();await page.locator('[data-cmd=op-house]').first().click();
    await page.locator('.opHouseArtwork img').evaluate(im=>im.decode());await capture('house');await click('close');
-   await page.reload();await click('continue');await page.locator('#campaignMap[data-graphics=blender]').waitFor();
+   await page.reload();await click('continue');await page.locator('#campaignMap[data-graphics=classic-fleet]').waitFor();
    assert.equal(await page.locator('#campaignMap').getAttribute('data-operations'),'original-art');
   }
   report.checks.push('Original city, garage, joint worksite, house cards, pause and reload at 344/412/960');

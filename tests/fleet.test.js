@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../web/engine.js';
-import {FLEET_ART,FLEET_SIZE} from '../web/fleet-art.js';
+import {FLEET_ART,FLEET_SIZE,classicVehicleArt} from '../web/fleet-art.js';
 import {vehicle} from '../web/graphics.js';
 
 test('Each reference vehicle can be bought, restored, assigned, dispatched and sold',()=>{
@@ -41,4 +41,20 @@ test('Reference image rectangles stay in bounds and garage renders every model',
 test('Garage limit still applies independently of catalog size',()=>{
  const s=E.fresh();s.money=50000000;for(let i=0;i<9;i++)E.buyVehicle(s,'uaz2206-minibus');
  const before=E.encode(s);assert.throws(()=>E.buyVehicle(s,'gazelle-next-van'));assert.equal(E.encode(s),before);
+});
+
+test('All 17 vehicle IDs use original atlas artwork, bounded crops and direction',()=>{
+ for(const model of E.VEHICLE_MODELS){
+  assert.match(vehicle(0,model.id),/data-art="classic-/);
+  assert.match(vehicle(0,model.id,{overhead:true}),/data-view="overhead"/);
+  for(let n=0;n<16;n++){
+   const angle=n*Math.PI/8,art=classicVehicleArt(model.id,angle);
+   assert.ok(art,model.id);
+   const [x,y,w,h]=art.rect,[iw,ih]=art.size;
+   assert.ok(x>=0&&y>=0&&w>0&&h>0&&x+w<=iw+.001&&y+h<=ih+.001,model.id);
+   assert.ok(Number.isFinite(art.rotation));
+   if(art.kind==='oblique')assert.ok(Math.abs(art.rotation)<=Math.PI/4+.001);
+  }
+ }
+ assert.equal(classicVehicleArt('missing'),null);
 });
