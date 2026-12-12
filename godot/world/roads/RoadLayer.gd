@@ -96,8 +96,14 @@ func junction_on_bridge(point: Vector2) -> bool:
 func render_metadata() -> Dictionary:
 	return {"view_rect":view_rect,"zoom":view_zoom,"asphalt_width":ASPHALT_WIDTH,"curb_width":CURB_WIDTH,
 		"marking_opacity":marking_opacity,"crossing_opacity":crossing_opacity,
+		"marking_screen_width":marking_width()*view_zoom,"marking_antialiased":true,
 		"junction_clearance":JUNCTION_CLEARANCE,"roads":roads.duplicate(),
 		"lane_segments":lane_segments.duplicate(),"junctions":junctions.duplicate(),"bridges":bridges.duplicate()}
+
+func marking_width() -> float:
+	# A thin un-antialiased world-space line can fall entirely between pixels
+	# at fractional camera scales. Keep its coverage stable while panning.
+	return maxf(1.0,0.9/view_zoom)
 
 func _draw():
 	if catalog.is_empty():
@@ -109,11 +115,11 @@ func _draw():
 	for road in roads:
 		draw_line(road.a,road.b,ASPHALT,ASPHALT_WIDTH)
 	if marking_opacity>0.0:
-		var line_width=clampf(0.62/view_zoom,1.0,2.8)
+		var line_width=marking_width()
 		var paint=Color(PAINT,0.76*marking_opacity)
 		for segment in lane_segments:
 			# Endpoints belong to junctions, so dash phase stays fixed on pan.
-			draw_dashed_line(segment.a,segment.b,paint,line_width,12.0,true)
+			draw_dashed_line(segment.a,segment.b,paint,line_width,12.0,true,true)
 			if view_zoom>=0.38:
 				var edge=Vector2(22.5,0) if segment.vertical else Vector2(0,22.5)
 				for side in [-1,1]:
@@ -159,5 +165,5 @@ func draw_bridge(bridge: Dictionary):
 				draw_rect(Rect2(x-1,side*24-2,2,4),Color("#dce0d2"))
 				x+=16.0
 	if marking_opacity>0:
-		draw_dashed_line(Vector2(-half,0),Vector2(half,0),Color(PAINT,marking_opacity*0.76),clampf(0.62/view_zoom,1.0,2.8),12.0,true)
+		draw_dashed_line(Vector2(-half,0),Vector2(half,0),Color(PAINT,marking_opacity*0.76),marking_width(),12.0,true,true)
 	draw_set_transform(Vector2.ZERO)

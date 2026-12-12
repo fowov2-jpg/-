@@ -21,8 +21,33 @@ func capture(name: String):
 	if DisplayServer.get_name()=="headless":
 		return
 	await RenderingServer.frame_post_draw
-	var result=root.get_texture().get_image().save_png(out_dir+"/"+name+".png")
+	var rendered=root.get_texture().get_image()
+	if name=="05-bridge":
+		check_bridge_paint(rendered)
+	var result=rendered.save_png(out_dir+"/"+name+".png")
 	check(result==OK,"Could not save "+name)
+func check_bridge_paint(rendered: Image):
+	# Real raster regression: a valid draw command still disappeared at .75
+	# zoom without antialiasing. Sample the middle half of the actual bridge,
+	# away from rails, banks and labels. Plain asphalt must not satisfy this.
+	var bridge=game.sim.catalog.bridges[4]
+	var center=Vector2(float(bridge.x),float(bridge.y))
+	var direction=Vector2(cos(float(bridge.angle)),sin(float(bridge.angle)))
+	var normal=Vector2(-direction.y,direction.x)
+	var scale=Vector2(rendered.get_width()/game.size.x,rendered.get_height()/game.size.y)
+	var paint_pixels={}
+	for step in range(-10,11):
+		var world=center+direction*(float(bridge.length)*0.025*step)
+		for side in [-2,-1,0,1,2]:
+			var point=(game.city.global_position+game.city.project(world)+normal*float(side)*0.5)*scale
+			var pixel=Vector2i(floori(point.x),floori(point.y))
+			if pixel.x<0 or pixel.y<0 or pixel.x>=rendered.get_width() or pixel.y>=rendered.get_height():
+				continue
+			var color=rendered.get_pixelv(pixel)
+			if (color.r+color.g+color.b)/3.0>0.43:
+				paint_pixels[pixel]=true
+	check(paint_pixels.size()>=8,"Bridge center markings disappeared in the actual rendered image")
+	print("Bridge raster paint pixels: ",paint_pixels.size())
 func click_at(position: Vector2):
 	var motion=InputEventMouseMotion.new()
 	motion.position=position
