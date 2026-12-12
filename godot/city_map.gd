@@ -96,7 +96,7 @@ func fit_points(points: PackedVector2Array, padding: float):
 	var bounds=Rect2(points[0],Vector2.ZERO)
 	for p in points:
 		bounds=bounds.expand(p)
-	var usable=Rect2(0,58,size.x,maxf(140,size.y-58-bottom_occlusion)) if not overview else Rect2(Vector2.ZERO,size)
+	var usable=Rect2(0,112,size.x,maxf(140,size.y-112-bottom_occlusion)) if not overview else Rect2(Vector2.ZERO,size)
 	var available=usable.size-Vector2(padding,padding)
 	zoom=clampf(minf(available.x/maxf(100,bounds.size.x),available.y/maxf(100,bounds.size.y)),minimum_zoom(),0.85)
 	center=bounds.get_center()-(usable.get_center()-size/2)/zoom
@@ -118,7 +118,7 @@ func fit_dispatch():
 	clamp_camera()
 	queue_redraw()
 func ensure_visible(point: Vector2, padding=30.0):
-	var usable=Rect2(32,74,maxf(44,size.x-96),maxf(70,size.y-90-bottom_occlusion))
+	var usable=Rect2(32,110,maxf(44,size.x-96),maxf(70,size.y-124-bottom_occlusion))
 	var projected=project(point)
 	var desired=Vector2(clampf(projected.x,usable.position.x+padding,usable.end.x-padding),clampf(projected.y,usable.position.y+padding,usable.end.y-padding))
 	center+=(projected-desired)/zoom
@@ -436,6 +436,8 @@ func _draw():
 	if sim==null or not is_instance_valid(world_scene):
 		return
 	sync_camera()
+	if not overview:
+		street_life()
 	if overview:
 		var hull=Geometry2D.convex_hull(district_points)
 		var boundary=PackedVector2Array()
@@ -572,3 +574,43 @@ func _gui_input(event):
 		center-=event.relative/zoom
 		clamp_camera()
 		queue_redraw()
+
+# The backdrop uses the same world coordinates and paused clock as the crews.
+func street_life():
+	var t=sim.state.minute+fraction
+	var w=sim.catalog.weather.id
+	var shade=0.12*(1.0-sin(t*PI/480.0))
+	draw_rect(Rect2(Vector2.ZERO,size),Color(0.03,0.11,0.2,shade))
+	if zoom>0.23:
+		for i in range(17):
+			var x=i*708.0
+			if absf(x-center.x)>size.x/(2*zoom)+50:
+				continue
+			for j in range(14):
+				var travel=fposmod(j*510+i*73+t*(48+i%4),float(sim.catalog.height))
+				var p=project(Vector2(x-10,travel))
+				if not Rect2(Vector2.ZERO,size).grow(25).has_point(p):
+					continue
+				var length=26*zoom
+				var a=sim.catalog.models[4].art
+				var rect=Rect2(a.rect[0],a.rect[1],a.rect[2],a.rect[3])
+				var dims=Vector2(length*rect.size.x/rect.size.y,length)
+				draw_texture_rect_region(fleet,Rect2(p-dims/2,dims),rect,Color(0.78,0.82,0.83,0.9))
+		if zoom>=0.55:
+			for i in range(15):
+				var y=floori(i/2.0)*874.0+434.0*(i%2)+31
+				if absf(y-center.y)>size.y/(2*zoom)+30:
+					continue
+				for j in range(24):
+					var p=project(Vector2(fposmod(j*510+i*201+t*8,sim.catalog.width),y))
+					if Rect2(Vector2.ZERO,size).has_point(p):
+						Worksite.draw_prop(self,"worker-2-"+str(int(t*4)%4),p,12*zoom,PI/2)
+	if w=="rain" or w=="cold":
+		for i in range(82):
+			var pos=Vector2(fposmod(i*83.61-t*23,maxf(size.x,1)),fposmod(i*49.39+t*(265 if w=="rain" else 35),maxf(size.y,1)))
+			if w=="rain":
+				draw_line(pos,pos+Vector2(-1,6),Color(0.8,0.92,1,0.21),1,true)
+			else:
+				draw_circle(pos,1.4,Color(1,1,1,0.62))
+	elif w=="wind":
+		draw_rect(Rect2(Vector2.ZERO,size),Color(0.72,0.8,0.86,0.09))

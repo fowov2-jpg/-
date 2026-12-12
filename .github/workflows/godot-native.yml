@@ -158,7 +158,21 @@ jobs:
             godot-*.log
             godot/data/first_shift.json
           if-no-files-found: warn
+      - name: Export unsigned Android App Bundle
+        run: |
+          set -euxo pipefail
+          sed -i 's|gradle_build/use_gradle_build=false|gradle_build/use_gradle_build=true\ngradle_build/export_format=1|;s/package\/signed=true/package\/signed=false/' godot/export_presets.cfg
+          godot --headless --path godot --install-android-build-template --export-release Android "$PWD/build/Upravdom-career.aab" 2>&1 | tee godot-bundle.log
+          test -s build/Upravdom-career.aab
+          unzip -tq build/Upravdom-career.aab
+          unzip -p build/Upravdom-career.aab base/assets/data/first_shift.json | cmp - godot/data/first_shift.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: upravdom-godot-unsigned-bundle
+          path: build/Upravdom-career.aab
+          if-no-files-found: error
   native-android-emulator:
+    if: ${{ !cancelled() }}
     needs: native
     runs-on: ubuntu-latest
     timeout-minutes: 20

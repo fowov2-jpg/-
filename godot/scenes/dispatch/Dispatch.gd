@@ -164,7 +164,7 @@ func dispatch_screen():
 		body.add_child(texts)
 		rack.add_child(b)
 		rack_buttons.append(b)
-	stack.add_child(rack)
+	crew_strip(stack,rack)
 	app.navigation(stack,0)
 
 	call_sheet=bottom_sheet(map_holder,244)
@@ -472,6 +472,7 @@ func _process(delta):
 		var previous_cursor=sim.state.cursor
 		sim.tick()
 		if sim.state.cursor>previous_cursor:
+			notify_call()
 			playing=false
 			elapsed=0
 			call_open=false
@@ -489,3 +490,21 @@ func _process(delta):
 	if city!=null:
 		city.fraction=elapsed
 		city.queue_redraw()
+
+func notify_call():
+	var sound=AudioStreamWAV.new()
+	sound.format=AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate=22050
+	var bytes=PackedByteArray()
+	bytes.resize(14336)
+	for i in range(7168):
+		var n=i%3584
+		var hz=660 if i<3584 else 880
+		var gain=sin(n*PI/3584.0)
+		bytes.encode_s16(i*2,roundi(2900*gain*gain*sin(n*TAU*hz/22050.0)))
+	sound.data=bytes
+	var player=AudioStreamPlayer.new()
+	player.stream=sound
+	add_child(player)
+	player.finished.connect(player.queue_free)
+	player.play()

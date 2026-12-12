@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c1a20"><title>Управдом — симулятор коммунальной службы</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><a class="brand" href="#top"><svg viewBox="0 0 32 32" width="32" aria-hidden="true"><path d="M4 28V13L16 4l12 9v15h-9V17h-6v11Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>УПРАВДОМ</a><nav><a href="#shift">Первая смена</a><a href="#gallery">Галерея</a><a href="#version">Обновления</a></nav><a class="outline" href="#version">Android ↓</a></header>
+<main id="top">
+<section class="hero">
+<div class="copy">
+<p class="eyebrow"><i></i> УК «УЮТ» &nbsp; / &nbsp; СИМУЛЯТОР ЖКХ</p>
+<h1>Управдом</h1>
+<h2>Три дома. Три бригады.<br>Целый город под твою ответственность.</h2>
+<p>Принимай звонки жителей, отправляй технику и решай, на что потратить бюджет. От первого выезда до собственной сети в 20 областях.</p>
+<div class="actions"><a href="#shift" class="primary">Принять вызов <span>↓</span></a><a href="#version">Скачать для Android ↓</a></div>
+</div>
+<div class="scene"><div class="radio"><b>08:00</b><div>Улица Парковая, 10, корп. 1<small>В подъезде погас свет</small></div></div></div>
+</section>
+<section id="shift">
+<div class="phone"><img id="screen" src="images/04-dispatch.png" alt="Карта первого вызова в игре"></div>
+<div class="tutorial">
+<p class="eyebrow">01 &nbsp; / &nbsp; ПЕРВАЯ СМЕНА</p>
+<h2>Кого отправишь<br>на Парковую?</h2>
+<p>В подъезде темно от первого этажа до пятого. У тебя 125 игровых минут и три свободные бригады.</p>
+<div id="choices"><button data-service="0">Б1 <span>Сантехника</span> →</button><button data-service="1">Б2 <span>Электрика</span> →</button><button data-service="2">Б3 <span>Ремонт</span> →</button></div>
+<p id="feedback" aria-live="polite">Выбери бригаду для первого выезда.</p>
+<button id="next" hidden>Далее →</button>
+</div>
+</section>
+<section id="gallery">
+<p class="eyebrow">02 &nbsp; / &nbsp; ИГРОВЫЕ ЭКРАНЫ</p>
+<h2>За каждым вызовом — люди</h2>
+<div class="gallery">
+<figure><img src="images/03-personnel.png" alt="Сотрудники компании" loading="lazy"><figcaption>Собери команду</figcaption><p>Нанимай и обучай специалистов. Следи за усталостью и оставляй замену в резерве.</p></figure>
+<figure><img src="images/03-preparation.png" alt="Подготовка техники" loading="lazy"><figcaption>Подготовь машины</figcaption><p>В гараже 17 моделей. Проверь топливо, состояние техники и запас материалов.</p></figure>
+<figure><img src="images/05-worksite-closeup.png" alt="Работы во дворе" loading="lazy"><figcaption>Следи за городом</figcaption><p>Помоги бригаде добраться до дома и закончи работы до истечения срока.</p></figure>
+<figure><img src="images/06-report.png" alt="Финансовый отчёт" loading="lazy"><figcaption>Подведи итоги</figcaption><p>Сверь доходы и ущерб. Реши, пора ли брать новые дома на обслуживание.</p></figure>
+</div>
+</section>
+<section id="version">
+<div><p class="eyebrow">03 &nbsp; / &nbsp; ВЕРСИИ</p><h2>Продолжи завтра</h2>
+<p><strong>1.0 · Бета карьеры</strong> — переход между сменами, развитие районов и областей, помощник и импорт совместимых компаний веб-версии v9.</p>
+<p><strong>DEV 6</strong> — первая смена, управление составом бригад и детальная карта.</p>
+</div><aside><h3>Управдом для Android</h3><p>Работает офлайн. Перед переустановкой экспортируй компанию в настройках. Тестовая сборка доступна через GitHub Actions после входа в GitHub.</p><a class="primary" id="download" href="https://github.com/fowov2-jpg/-/actions/runs/48997312626/artifacts/16626063019">Сборка Android на GitHub →</a></aside>
+</section>
+</main>
+<footer>УПРАВДОМ &nbsp; / &nbsp; УК «УЮТ» <a href="#top">Наверх ↑</a></footer>
+<script src="site.js"></script>
+</body></html>

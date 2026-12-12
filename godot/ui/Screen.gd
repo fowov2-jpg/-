@@ -155,7 +155,7 @@ func portrait(id: int, w=46, h=54) -> TextureRect:
 	# The first row of the original supplied sheet is the existing six-person
 	# roster, in the same order as the previous 64x76 thumbnail atlas.
 	# Keep the original pixels and full portrait; crop only at display time.
-	t.region=Rect2(10+clampi(id,0,5)*240,10,220,260)
+	t.region=Rect2(10+(id%6)*240,10+(floori(id/6.0)%2)*280,220,260)
 	t.filter_clip=true
 	return image(t,w,h)
 
@@ -224,3 +224,15 @@ func attach(model, controller):
 	heading_font=FontVariation.new()
 	heading_font.base_font=ThemeDB.fallback_font
 	heading_font.variation_embolden=0.35
+
+func crew_strip(parent,strip):
+	if strip.get_child_count()<=3:
+		parent.add_child(strip)
+		return
+	var scroll=ScrollContainer.new()
+	scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size.y=66
+	for child in strip.get_children():
+		child.custom_minimum_size.x=102
+	scroll.add_child(strip)
+	parent.add_child(scroll)

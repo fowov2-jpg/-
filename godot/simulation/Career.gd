@@ -1,11 +1,9 @@
 extends "res://simulation/ShiftSimulation.gd"
 
 var first_plan=[]
-var starting_expenses=0
 
 func _init(data:Dictionary):
 	first_plan=data.plan.duplicate(true)
-	starting_expenses=int(data.expenses)
 	super(data)
 
 func reset():
@@ -131,13 +129,13 @@ func rebuild():
 	if state.day==1:
 		return
 	catalog.plan=[]
-	var kinds=catalog.scenarios.keys()
+	var kinds=catalog.secondShift if state.day==2 else catalog.areas[int(state.region)].patterns[int(state.day+state.district)%3]
 	var count=5 if state.day==2 else mini(10,6+floori(maxi(0,state.houses.size()-4)/16.0)+mini(2,state.region))
 	for i in range(count):
-		var kind=kinds[(int(state.day)*5+i+int(state.region))%kinds.size()]
-		var home=state.houses[(int(state.day)+i)%state.houses.size()]
+		var kind=kinds[i]
+		var home=state.houses[i%state.houses.size()]
 		var c=job(kind,home,0)
-		c.minute=i*floori(360.0/(count-1))
+		c.minute=roundi(i*335.0/(count-1))
 		c.id=int(state.day)*100+i
 		c.phone=i==0 or c.priority==3 or kind in ["leak","heating"]
 		catalog.plan.append(c)
@@ -193,8 +191,10 @@ func dispatch(id:int):
 		var level=0
 		for n in cr.members:
 			level+=_record(state.employees,n).level
-		var special=m.get("kind","") in ["lift","tipper","crane"] and c.system=="structure"
-		c.work_minutes=maxi(3,ceili(c.work_minutes*(1.0-level*0.025)*(0.8 if special else 1.0)))
+		var special=m.get("kind","") in ["lift","tipper","crane"]
+		var efficiency=(1.65 if m.price>=1000000 else (1.4 if m.price>=700000 else 1.25)) if special else 1.0
+		var setup=(5 if m.kind=="tipper" else 7) if special else 0
+		c.work_minutes=ceili(c.work_minutes/(efficiency*(1+(level*0.5-1)*0.08)))+setup
 		c.total=maxi(1,ceili(c.total/m.speed))
 		c.remaining=c.total
 	return true

@@ -32,6 +32,11 @@ const models=VEHICLE_MODELS.map(m=>({...m,art:classicVehicleArt(m.id),length:FLE
 const areas=T.AREA_NAMES.map((name,id)=>({id,name,groups:T.districts(112,id).map(d=>({id:d.id,name:d.name,capacity:d.capacity,ids:d.ids,x:d.x,y:d.y}))}));
 assert.equal(areas.length,20);for(const a of areas)assert.equal(a.groups.reduce((n,g)=>n+g.capacity,0),999);
 const data={schema:1,source:'7a7520d4cbe69797f9d2437925dda9c1a79c37b7',seed:112,initial,art:ART,source_rect:SOURCE,tile_width:TW,tile_height:TH,width:DW,height:DH,layouts:city.layouts,bridges:bridgeSites(112,city.origin),homes:city.homes,areas,models,people:PEOPLE,roles:ROLES,scenarios:SCENARIOS,equipment:EQUIPMENT,weather:WEATHER[0],plan,contracts:houses.reduce((n,h)=>n+h.rate,0),expenses:expenses(s),reliable_reward:{cash:T.OBJECTIVES.find(o=>o.id==='reliable').cash,points:T.OBJECTIVES.find(o=>o.id==='reliable').points},reference:{money:reference.money,stock:reference.stock,vehicles:reference.vehicles,results:reference.report.results,trust:reference.report.trust,points:reference.operations.career.earned}};
+for (const area of areas) {
+ const sample=freshTerritoryCompany(112);sample.region=area.id;
+ area.patterns=Array.from({length:3},(_,day)=>{sample.day=day;return T.scheduleKinds(sample);});
+}
+data.secondShift=C.schedule({...initial,day:2}).map(row=>row.kind);
 data.objectives=T.OBJECTIVES; data.weathers=WEATHER;
 data.routes=city.homes.map(home=>initial.crews.map(cr=>{
  const dest=roadStop(home),out=streetRoute(cr.point,dest),back=streetRoute(dest,cr.point);

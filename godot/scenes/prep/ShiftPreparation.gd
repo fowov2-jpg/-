@@ -74,9 +74,9 @@ func prep():
 		for person in sim.state.employees:
 			if sim.employee_crew(int(person.id))<0:
 				reserve+=1
-		heading.add_child(inline_label(str(reserve)+" в резерве" if reserve>0 else "6 сотрудников",12,GOLD if reserve>0 else MUTED))
+		heading.add_child(inline_label(str(reserve)+" в резерве" if reserve>0 else str(sim.state.employees.size())+" сотрудников",12,GOLD if reserve>0 else MUTED))
 		list.add_child(heading)
-		list.add_child(label("По два сотрудника каждого профиля.",11,MUTED))
+		list.add_child(label("Два специалиста одного профиля на экипаж.",11,MUTED))
 		for person in sim.state.employees:
 			person_card(list,person)
 	else:
@@ -135,7 +135,7 @@ func crew_selector(parent: Container, editing=false):
 		c.add_child(label(str(cr.members.size())+" / 2",10,GREEN if readiness(cr).is_empty() else GOLD))
 		content.add_child(c)
 		choices.add_child(b)
-	parent.add_child(choices)
+	crew_strip(parent,choices)
 
 func choose_crew(id: int):
 	selected_crew=id
@@ -342,7 +342,7 @@ func staff_editor():
 	root.add_child(heading)
 	crew_selector(root,true)
 	var problem=sim.crew_readiness_reason(editor_crew)
-	root.add_child(label("Штат: 6 сотрудников · два человека на экипаж." if problem.is_empty() else problem,12,MUTED if problem.is_empty() else GOLD))
+	root.add_child(label("Штат: %d сотрудников · два человека на экипаж." % sim.state.employees.size() if problem.is_empty() else problem,12,MUTED if problem.is_empty() else GOLD))
 	var list=scroll_content(root)
 	list.add_theme_constant_override("separation",7)
 	var people=sim.state.employees.duplicate()
