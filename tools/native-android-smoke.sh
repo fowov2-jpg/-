@@ -13,7 +13,7 @@ collect_failure() {
   trap - EXIT
   if [ "$native_exit_code" -ne 0 ]; then
     adb logcat -d -v threadtime > "$native_evidence/failure-logcat.txt" 2>&1 || true
-    adb shell dumpsys window windows > "$native_evidence/failure-windows.txt" 2>&1 || true
+    adb shell dumpsys window > "$native_evidence/failure-windows.txt" 2>&1 || true
     adb shell dumpsys activity activities > "$native_evidence/failure-activities.txt" 2>&1 || true
     adb exec-out screencap -p > "$native_evidence/failure.png" 2>/dev/null || true
   fi
@@ -37,6 +37,8 @@ adb shell wm dismiss-keyguard
 adb install -r "$native_apk" | tee "$native_evidence/install.txt"
 grep -q '^Success' "$native_evidence/install.txt"
 adb shell dumpsys package "$native_package" > "$native_evidence/package.txt"
+# Keep emulator startup diagnostics before launch() clears the log buffers.
+adb logcat -d -v threadtime > "$native_evidence/boot-system-logcat.txt"
 
 native_component=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$native_package" | tr -d '\r' | tail -n 1)
 case "$native_component" in
@@ -84,6 +86,10 @@ def app_log():
     root.joinpath('latest-app-logcat.txt').write_text(text+'\n')
     if re.search(r'SCRIPT ERROR|Parse Error|ERROR:|FATAL EXCEPTION|Fatal signal|ANR in', text):
         raise AssertionError('Native application error observed; see latest-app-logcat.txt')
+    system_text = adb('logcat', '-d', '-v', 'threadtime')
+    root.joinpath('latest-system-logcat.txt').write_text(system_text+'\n')
+    if re.search(r'\bANR in [A-Za-z0-9._]+', system_text):
+        raise AssertionError('ANR during the game session; see latest-system-logcat.txt')
     return text
 
 def wait_ui(expected):
@@ -107,17 +113,96 @@ def wait_ui(expected):
         time.sleep(1)
     raise AssertionError(f'No complete UPRAVDOM_UI snapshot for {expected} within 45 seconds')
 
+def require_foreground(activities, expected_component=component):
+    # API 35 omits focus details from `dumpsys window windows`. Activity's display
+    # state contains both the resumed activity and the actual focused window.
+    # mFocusedApp alone still points at our app behind an ANR/system dialog.
+    focus_lines = [line.strip() for line in activities.splitlines() if 'mCurrentFocus=' in line]
+    focused = re.findall(r'^\s*mCurrentFocus=Window\{[^\s{}]+\s+u\d+\s+([^\s{}]+)\}',
+                         activities, flags=re.MULTILINE)
+    resumed = re.findall(r'^\s*(?:topResumedActivity=|ResumedActivity:\s*)ActivityRecord\{[^\s{}]+\s+u\d+\s+([^\s{}]+)',
+                         activities, flags=re.MULTILINE)
+    assert focused == [expected_component], f'Expected {expected_component} to own input focus: {focus_lines}'
+    assert resumed and set(resumed) == {expected_component}, f'Expected {expected_component} resumed, got {resumed}'
+
+def prepare_emulator():
+    # Recovery is allowed once, for a confirmed boot-time launcher3 ANR only,
+    # before the game process is started. Never dismiss a game-session dialog.
+    assert adb('shell', 'getprop', 'ro.kernel.qemu') == '1', 'Emulator required'
+    assert not adb('shell', 'pidof', package, fail_ok=True), 'Game must be stopped before preflight'
+    resolved = adb('shell', 'cmd', 'package', 'resolve-activity', '--brief',
+                   '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME').splitlines()
+    assert resolved and re.fullmatch(r'[A-Za-z0-9._]+/[A-Za-z0-9._]+', resolved[-1]), resolved
+    home_package, home_activity = resolved[-1].split('/', 1)
+    if home_activity.startswith('.'):
+        home_activity = home_package+home_activity
+    home_component = home_package+'/'+home_activity
+    state = {'home_component': home_component, 'launcher_anr_restarts': 0, 'passed': False}
+    root.joinpath('preflight.json').write_text(json.dumps(state, indent=2)+'\n')
+    started_home = False
+    stable = 0
+    previous_pid = None
+    deadline = time.monotonic()+45
+    while time.monotonic() < deadline:
+        activities = adb('shell', 'dumpsys', 'activity', 'activities')
+        windows = adb('shell', 'dumpsys', 'window')
+        root.joinpath('preflight-activities.txt').write_text(activities+'\n')
+        root.joinpath('preflight-windows.txt').write_text(windows+'\n')
+        confirmed_launcher_anr = re.search(
+            r'^\s*mCurrentFocus=Window\{[^\s{}]+\s+u\d+\s+Application Not Responding: com\.android\.launcher3\}',
+            activities, flags=re.MULTILINE)
+        if confirmed_launcher_anr:
+            assert home_package == 'com.android.launcher3', 'ANR is not from the resolved Home package'
+            assert state['launcher_anr_restarts'] == 0, 'Launcher ANR repeated after one preflight restart'
+            root.joinpath('preflight-launcher-anr-activities.txt').write_text(activities+'\n')
+            root.joinpath('preflight-launcher-anr-windows.txt').write_text(windows+'\n')
+            root.joinpath('preflight-launcher-anr-logcat.txt').write_text(adb('logcat', '-d', '-v', 'threadtime')+'\n')
+            root.joinpath('preflight-launcher-anr.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
+            print('NATIVE ANDROID PREFLIGHT: confirmed boot-time launcher3 ANR; saved evidence, restarting launcher once.', flush=True)
+            adb('shell', 'am', 'force-stop', 'com.android.launcher3')
+            state['launcher_anr_restarts'] = 1
+            root.joinpath('preflight.json').write_text(json.dumps(state, indent=2)+'\n')
+            started_home = False
+            stable = 0
+        elif any('Application Not Responding:' in line for line in activities.splitlines() if 'mCurrentFocus=' in line):
+            raise AssertionError('Non-launcher ANR in emulator preflight; refusing recovery')
+        if not started_home:
+            launch_log = adb('shell', 'am', 'start', '-W', '-n', home_component)
+            root.joinpath('preflight-home-launch.txt').write_text(launch_log+'\n')
+            assert 'Status: ok' in launch_log, launch_log
+            started_home = True
+            time.sleep(1)
+            continue
+        try:
+            require_foreground(activities, home_component)
+        except AssertionError:
+            stable = 0
+        else:
+            home_pid = adb('shell', 'pidof', home_package, fail_ok=True)
+            stable = stable+1 if home_pid and home_pid == previous_pid else 1 if home_pid else 0
+            previous_pid = home_pid
+            if stable >= 3:
+                state['passed'] = True
+                state['stable_home_samples'] = stable
+                root.joinpath('preflight.json').write_text(json.dumps(state, indent=2)+'\n')
+                root.joinpath('preflight-system-logcat.txt').write_text(adb('logcat', '-d', '-v', 'threadtime')+'\n')
+                root.joinpath('00-emulator-home.png').write_bytes(adb('exec-out', 'screencap', '-p', binary=True))
+                print('NATIVE ANDROID PREFLIGHT: stable Home focus and process, no blocking overlay.', flush=True)
+                return
+        time.sleep(1)
+    raise AssertionError('Emulator Home did not become stable within 45 seconds; see preflight evidence')
+
 def capture(name, ui=None):
     global display_size
     # Allow rendered frames after the layout/sheet transition.
     time.sleep(2)
     text = app_log()
     root.joinpath(name+'-logcat.txt').write_text(text+'\n')
-    windows = adb('shell', 'dumpsys', 'window', 'windows')
+    windows = adb('shell', 'dumpsys', 'window')
     root.joinpath(name+'-windows.txt').write_text(windows+'\n')
-    focus = '\n'.join(line for line in windows.splitlines()
-                      if 'mCurrentFocus' in line or 'mFocusedApp' in line)
-    assert package in focus, f'Native app is not in the foreground: {focus}'
+    activities = adb('shell', 'dumpsys', 'activity', 'activities')
+    root.joinpath(name+'-activities.txt').write_text(activities+'\n')
+    require_foreground(activities)
     data = adb('exec-out', 'screencap', '-p', binary=True)
     assert data[:8] == b'\x89PNG\r\n\x1a\n', 'Screenshot is not a PNG'
     width, height = struct.unpack('>II', data[16:24])
@@ -165,6 +250,7 @@ def launch(name):
     return ui
 
 adb('shell', 'am', 'force-stop', package)
+prepare_emulator()
 menu = launch('01-menu')
 district = tap(menu, text='Новая игра', next_screen='district')
 capture('02-district', district)
@@ -197,6 +283,7 @@ result = {
     'api': root.joinpath('android-api.txt').read_text().strip(),
     'abi': root.joinpath('android-abi.txt').read_text().strip(),
     'package': package,
+    'emulator_preflight': json.loads(root.joinpath('preflight.json').read_text()),
     'apk_sha256': root.joinpath('APK-SHA256.txt').read_text().split()[0],
     'checks': ['install exact exported APK', 'menu startup', 'stable process',
                'no app crash or GDScript error observed', 'foreground portrait PNGs',
