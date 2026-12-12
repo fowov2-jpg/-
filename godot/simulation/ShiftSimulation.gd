@@ -146,17 +146,17 @@ func tick():
 			state.money += catalog.reliable_reward.cash
 			state.points += catalog.reliable_reward.points
 		state.phase = "report"
-func save_game() -> bool:
-	var file = FileAccess.open(SAVE_PATH+".tmp",FileAccess.WRITE)
+func save_game(path: String=SAVE_PATH) -> bool:
+	var file = FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if file == null:
 		return false
 	file.store_string(JSON.stringify(state))
 	file.close()
-	return DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_PATH+".tmp"),ProjectSettings.globalize_path(SAVE_PATH)) == OK
-func restore() -> bool:
-	if not FileAccess.file_exists(SAVE_PATH):
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(path+".tmp"),ProjectSettings.globalize_path(path)) == OK
+func restore(path: String=SAVE_PATH) -> bool:
+	if not FileAccess.file_exists(path):
 		return false
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not parsed is Dictionary or parsed.get("schema") != 1:
 		return false
 	for key in state.keys():

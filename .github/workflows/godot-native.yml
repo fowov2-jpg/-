@@ -24,7 +24,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Generate original game catalog and reference trace
-        run: node tools/export-godot-catalog.mjs
+        run: |
+          node --test tests/curb-route.test.js
+          node tools/export-godot-catalog.mjs
       - name: Install pinned official Godot and templates
         run: |
           set -euxo pipefail
@@ -44,6 +46,9 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|Failed to load script' godot-import.log; then exit 1; fi
           godot --headless --path godot --script res://tests/smoke.gd 2>&1 | tee godot-smoke.log
           grep -q 'NATIVE SMOKE' godot-smoke.log
+          godot --headless --path godot --script res://tests/parity.gd 2>&1 | tee godot-parity.log
+          grep -q 'NATIVE PARITY' godot-parity.log
+          if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-parity.log; then exit 1; fi
           if grep -E 'SCRIPT ERROR|Parse Error' godot-smoke.log; then exit 1; fi
           godot --headless --path godot --quit-after 10 2>&1 | tee godot-boot.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' godot-boot.log; then exit 1; fi
