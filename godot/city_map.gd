@@ -141,14 +141,44 @@ func _draw():
 				var x = (q%2)*708
 				var h = 440 if q>=2 else 434
 				region(textures[int(layout.quarters[q])],Rect2(point+Vector2(x,y)*zoom,Vector2(708,h)*zoom),Rect2(60+x,76+y,708,h))
-	# Existing road axes (not decorative parking rectangles).
+	# Actual original road axes and road-edge/centre paint.
+	var xs=[]
+	var ys=[]
 	for i in range(17):
-		var x = i*708.0
-		draw_line(project(Vector2(x,0)),project(Vector2(x,sim.catalog.height)),Color("#585f60"),maxf(1,46*zoom))
+		xs.append(i*708.0)
 	for i in range(8):
-		for dy in [0,434,874]:
-			var y = i*874+dy
-			draw_line(project(Vector2(0,y)),project(Vector2(sim.catalog.width,y)),Color("#585f60"),maxf(1,46*zoom))
+		for dy in [0,434]:
+			ys.append(i*874.0+dy)
+	ys.append(float(sim.catalog.height))
+	for x in xs:
+		var p=project(Vector2(x,0))
+		var q=project(Vector2(x,sim.catalog.height))
+		if p.x < -40 or p.x > size.x+40:
+			continue
+		draw_line(p,q,Color("#a8a598"),maxf(1,52*zoom))
+		draw_line(p,q,Color("#585f60"),maxf(1,46*zoom))
+		if zoom>=0.15:
+			draw_dashed_line(Vector2(p.x,maxf(p.y,-10)),Vector2(q.x,minf(q.y,size.y+10)),Color("#c4c7bb"),maxf(.6,zoom),maxf(4,11*zoom),true)
+	for y in ys:
+		var p=project(Vector2(0,y))
+		var q=project(Vector2(sim.catalog.width,y))
+		if p.y < -40 or p.y > size.y+40:
+			continue
+		draw_line(p,q,Color("#a8a598"),maxf(1,52*zoom))
+		draw_line(p,q,Color("#585f60"),maxf(1,46*zoom))
+		if zoom>=0.15:
+			draw_dashed_line(Vector2(maxf(p.x,-10),p.y),Vector2(minf(q.x,size.x+10),q.y),Color("#c4c7bb"),maxf(.6,zoom),maxf(4,11*zoom),true)
+	if zoom>=0.25:
+		for x in xs:
+			for y in ys:
+				var p=project(Vector2(x,y))
+				if not screen.grow(20).has_point(p):
+					continue
+				draw_rect(Rect2(p-Vector2(23,23)*zoom,Vector2(46,46)*zoom),Color("#585f60"))
+				for k in range(-16,17,5):
+					for side in [-1,1]:
+						draw_rect(Rect2(p+Vector2(k,side*29)*zoom,Vector2(3,8)*zoom),Color("#d4d7cc"))
+						draw_rect(Rect2(p+Vector2(side*29,k)*zoom,Vector2(8,3)*zoom),Color("#d4d7cc"))
 	for b in sim.catalog.bridges:
 		var p = project(Vector2(b.x,b.y))
 		draw_set_transform(p,float(b.angle))
@@ -161,8 +191,11 @@ func _draw():
 		var boundary=PackedVector2Array()
 		for q in hull:
 			boundary.append(project(q))
-		if boundary.size()>2:
-			draw_colored_polygon(boundary,Color(0.20,0.66,0.44,0.16))
+		if boundary.size()>3:
+			var fill_points=boundary.duplicate()
+			if fill_points[0]==fill_points[-1]:
+				fill_points.remove_at(fill_points.size()-1)
+			draw_colored_polygon(fill_points,Color(0.20,0.66,0.44,0.16))
 			draw_polyline(boundary,Color("#72cf9d"),2.2,true)
 		for p in district_points:
 			draw_circle(project(p),2.3,Color("#c1d5ca"))

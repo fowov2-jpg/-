@@ -169,7 +169,7 @@ func restore() -> bool:
 
 # Same prices and capacity limits as the original campaign. No save schema change.
 func supply_cost(service: int) -> int:
-	return [780,620,540][service]*20
+	return [1400,1100,1800][service]*20
 func procure(service: int) -> bool:
 	if state.phase!="prep" or service<0 or service>2 or state.stock[service]>180 or state.money<supply_cost(service):
 		return false

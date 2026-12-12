@@ -6,6 +6,20 @@ func _initialize():
 		push_error("Catalog missing")
 		quit(1)
 		return
+	var prep=Shift.new(catalog)
+	var cash=prep.state.money
+	if not prep.procure(0) or prep.state.stock[0]!=60 or prep.state.money!=cash-28000:
+		push_error("Original procurement price mismatch")
+		quit(1)
+		return
+	prep.state.vehicles[0].fuel=80
+	prep.state.vehicles[0].condition=90
+	cash=prep.state.money
+	if not prep.maintain(0) or prep.state.money!=cash-2450 or prep.state.vehicles[0].fuel!=100 or prep.state.vehicles[0].condition!=100:
+		push_error("Original maintenance price mismatch")
+		quit(1)
+		return
+	print("Prep purchasing and maintenance verified")
 	var sim=Shift.new(catalog)
 	sim.begin()
 	if sim.dispatch(0) or not sim.dispatch(1):

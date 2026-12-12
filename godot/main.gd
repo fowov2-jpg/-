@@ -284,6 +284,7 @@ func district():
 	city.setup(sim)
 	city.overview=true
 	city.fit_area()
+	city.resized.connect(city.fit_area,CONNECT_ONE_SHOT)
 	var tools=row(6)
 	var note=label("Зелёные точки — договоры УК",12,GREEN)
 	fill(note)
@@ -527,6 +528,7 @@ func dispatch_screen():
 	city.crew_selected.connect(select_crew)
 	city.incident_selected.connect(on_incident_tap)
 	city.fit_dispatch()
+	city.resized.connect(city.fit_dispatch,CONNECT_ONE_SHOT)
 	var map_tools=column(5)
 	map_tools.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	map_tools.offset_left=-54
