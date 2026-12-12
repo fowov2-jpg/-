@@ -537,7 +537,16 @@ func decode(raw):
 			parsed.areas[0][0].points=parsed.points
 			if parsed.points>=10 and parsed.results.all(func(r):return r.success and not r.late):
 				parsed.goals.append("reliable")
-	return parsed if parsed.get("schema")==2 and valid(parsed) else {}
+	if parsed.get("schema")!=2 or not valid(parsed):
+		return {}
+	# JSON parses numeric IDs as floats. Array.has/erase require matching types.
+	var reserved=[]
+	for id in parsed.reserved:
+		if not _identifier(id) or id>=parsed.crews.size() or reserved.has(int(id)):
+			return {}
+		reserved.append(int(id))
+	parsed.reserved=reserved
+	return parsed
 
 func restore(path:String=SAVE_PATH):
 	var file=FileAccess.open(path,FileAccess.READ)

@@ -17,6 +17,9 @@ func run():
 	assert(old.save_game(SAVE))
 	assert(sim.restore(SAVE) and sim.state.schema==2 and sim.state.calls[0].remaining==old.state.calls[0].remaining)
 	assert(sim.restore("res://tests/web-v9.json"))
+	sim.state.reserved=[1]
+	assert(sim.save_game(SAVE) and sim.restore(SAVE))
+	assert(sim.state.reserved.has(1))
 	assert(sim.state.minute==4 and sim.state.calls[0].status=="travel" and sim.state.calls[0].remaining==7)
 	assert(sim.decode('{"version":9}').is_empty())
 	assert(sim.decode('{"schema":2}').is_empty())
