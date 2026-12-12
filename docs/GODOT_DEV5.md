@@ -32,6 +32,9 @@ roster and road paths remain the source of truth. No city or vehicle replacement
   scale in every state and use a smooth local passing line inside that street.
   The original parking centers, source routes, ETA and fuel remain unchanged;
   the displayed route and vehicle pose share the same presentation curve.
+- At close zoom, crew labels avoid complete rotated bodies, selection rings,
+  other labels and visible controls. Displaced labels remain linked to the
+  correct vehicle and can be tapped to select it.
 - Completed jobs show their actual net payment and trust change. The report
   separates contract revenue, job payments, damage, expenses and the earned bonus.
 - FPS settings are applied and persisted; the 20-area list uses original catalog
@@ -73,6 +76,14 @@ The native workflow imports with pinned official Godot 4.5.1 and runs:
   permission and byte-exact inclusion of required JSON resources;
 - Android 35 emulator installation and navigation using observed debug control
   rectangles, screenshots and restart/continue checks of the exported APK.
+
+The Android real-tap run exposed a control being removed while Godot was still
+dispatching its touch/mouse input (`can_process: !is_inside_tree()`). Button
+callbacks and the save-and-exit confirmation now use `CONNECT_DEFERRED`, so
+screen and panel rebuilds happen after that dispatch completes. The Android
+navigation sequence is the platform regression check; the desktop GUI sequence
+also checks navigation behavior.
+Related upstream report: [Godot #105603](https://github.com/godotengine/godot/issues/105603).
 
 Each delivered build must be judged from its actual run logs and screenshots.
 A listed CI step is not a claim it passed. Physical Android testing is not

@@ -54,7 +54,9 @@ func button(text: String, cb: Callable, primary=false, height=44) -> Button:
 	var b = Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0,height)
-	b.pressed.connect(cb)
+	# Navigation/rebuild callbacks may remove this control. Wait until Godot
+	# finishes dispatching the current touch and its emulated mouse event.
+	b.pressed.connect(cb,CONNECT_DEFERRED)
 	if primary:
 		b.add_theme_stylebox_override("normal",style(Color("#267854"),Color.TRANSPARENT,7,10))
 		b.add_theme_stylebox_override("hover",style(Color("#328960"),Color.TRANSPARENT,7,10))

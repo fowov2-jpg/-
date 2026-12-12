@@ -58,7 +58,7 @@ func save_exit():
 			app.menu()
 		else:
 			show_notice("Не удалось сохранить","Смена остаётся открытой. Попробуйте ещё раз.",false)
-		d.queue_free())
+		d.queue_free(),CONNECT_DEFERRED)
 	d.canceled.connect(d.queue_free)
 	d.popup_centered()
 

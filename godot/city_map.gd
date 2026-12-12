@@ -178,12 +178,15 @@ func rounded_box(rect: Rect2,color: Color,border: Color=Color.TRANSPARENT,radius
 		stylebox.set_corner_radius_all(radius)
 		marker_styles[key]=stylebox
 	draw_style_box(marker_styles[key],rect)
+func caption_extent(text: String) -> Vector2:
+	var font=ThemeDB.fallback_font
+	return Vector2(font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+14,20)
 func caption_at(p: Vector2,text: String,color: Color):
 	var font=ThemeDB.fallback_font
-	var w=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+14
-	var box=Rect2(p-Vector2(w/2,10),Vector2(w,20))
+	var extent=caption_extent(text)
+	var box=Rect2(p-extent/2,extent)
 	rounded_box(box,Color("#122630ee"),Color.TRANSPARENT,5)
-	draw_string(font,p+Vector2(-w/2+7,4),text,HORIZONTAL_ALIGNMENT_LEFT,-1,12,color)
+	draw_string(font,p+Vector2(-extent.x/2+7,4),text,HORIZONTAL_ALIGNMENT_LEFT,-1,12,color)
 func marker(p: Vector2,call: Dictionary,eligible: bool):
 	var service=int(call.service)
 	var color=COLORS[service]
@@ -222,6 +225,15 @@ func vehicle_model(cr: Dictionary) -> Dictionary:
 		if model.id==v.model:
 			return model
 	return sim.catalog.models[0]
+func body_bounds(p: Vector2,model: Dictionary,length: float,angle: float) -> Rect2:
+	var source: Array=model.art.rect
+	var half=Vector2(length*float(source[2])/float(source[3]),length)/2
+	var heading=angle+PI/2
+	var result=Rect2(p,Vector2.ZERO)
+	for corner in [Vector2(-half.x,-half.y),Vector2(half.x,-half.y),Vector2(half.x,half.y),Vector2(-half.x,half.y)]:
+		result=result.expand(p+corner.rotated(heading))
+	# Include the small rendered shadow, not the unrelated 44px touch target.
+	return result.merge(Rect2(result.position+Vector2(1.4,2.0),result.size))
 func unit_layout() -> Array:
 	var list=[]
 	var occupied=[]
@@ -249,8 +261,57 @@ func unit_layout() -> Array:
 			occupied.append(rect)
 		else:
 			rect=Rect2(p-Vector2(maxf(22,l/2),maxf(22,l/2)),Vector2(maxf(44,l),maxf(44,l)))
-		list.append({"crew":cr,"pose":pp,"anchor":p,"rect":rect,"model":model,"length":l,"chip":use_chip})
+		var body=rect if use_chip else body_bounds(p,model,l,float(pp.angle))
+		var ring=Rect2()
+		if not use_chip and int(cr.id)==selected:
+			var radius=l*0.64+1.05
+			ring=Rect2(p-Vector2.ONE*radius,Vector2.ONE*radius*2)
+		list.append({"crew":cr,"pose":pp,"anchor":p,"rect":rect,"model":model,"length":l,"chip":use_chip,"body_rect":body,"ring_rect":ring,"caption_rect":Rect2(),"caption_displaced":false})
+	# Chips retain their existing placement. Detail captions are placed only
+	# after every actual body/ring is known, so a later unit cannot cover one.
+	var caption_occupied=occupied.duplicate()
+	for unit in list:
+		if not unit.chip:
+			caption_occupied.append(unit.body_rect)
+			if unit.ring_rect.has_area():
+				caption_occupied.append(unit.ring_rect)
+	for c in sim.state.calls:
+		var point=project(vec(c.point))
+		caption_occupied.append(Rect2(point-Vector2(25,25),Vector2(50,50)))
+		if c.status=="new":
+			var minutes=int(c.due-sim.state.minute)
+			var extent=caption_extent(str(absi(minutes))+" мин"+(" !" if sim.state.minute>c.due else ""))
+			caption_occupied.append(Rect2(point-Vector2(0,30)-extent/2,extent))
+	# Read actual overlay bounds as well, including a visible result toast.
+	# They are sibling controls of the map; no world coordinates are changed.
+	if get_parent()!=null:
+		for overlay in get_parent().get_children():
+			if overlay!=self and overlay is Control and overlay.is_visible_in_tree() and overlay.size.x>0 and overlay.size.y>0:
+				caption_occupied.append(Rect2(overlay.global_position-global_position,overlay.size))
+	for unit in list:
+		if unit.chip:
+			continue
+		var visual: Rect2=unit.body_rect
+		if unit.ring_rect.has_area():
+			visual=visual.merge(unit.ring_rect)
+		var extent=caption_extent("Б"+str(int(unit.crew.id)+1))
+		var preferred=Vector2(unit.anchor.x,visual.end.y+4+extent.y/2)
+		var caption=Layout.place(preferred,extent,bounds,caption_occupied)
+		unit.caption_rect=caption
+		unit.caption_displaced=caption.get_center().distance_to(preferred)>1.0
+		caption_occupied.append(caption)
 	return list
+func draw_caption_leader(unit: Dictionary):
+	if unit.chip or not unit.caption_displaced:
+		return
+	var box: Rect2=unit.caption_rect
+	var point: Vector2=unit.anchor
+	var target=Vector2(clampf(point.x,box.position.x,box.end.x),clampf(point.y,box.position.y,box.end.y))
+	draw_line(point,target,Color("#152a32"),2.6,true)
+	draw_line(point,target,Color(COLORS[int(unit.crew.service)],0.72),1.0,true)
+func draw_unit_caption(unit: Dictionary):
+	if not unit.chip:
+		caption_at(unit.caption_rect.get_center(),"Б"+str(int(unit.crew.id)+1),COLORS[int(unit.crew.service)])
 func vehicle_texture(model: Dictionary) -> Texture2D:
 	return fleet if model.art.kind=="topdown" else old_fleet
 func draw_unit(unit: Dictionary):
@@ -298,7 +359,6 @@ func draw_unit(unit: Dictionary):
 			var blink=0.45+0.55*absf(sin((sim.state.minute+fraction)*TAU))
 			draw_circle(Vector2(0,-l*.17),maxf(1.8,l*.045),Color(1.0,0.75,0.30,blink))
 		draw_set_transform(Vector2.ZERO)
-		caption_at(p+Vector2(0,l*.55+13),code,color)
 func draw_base():
 	var p=Vector2.ZERO
 	var all_away=true
@@ -355,11 +415,16 @@ func _draw():
 		elif c.status=="travel":
 			route_line(Motion.tail(cached_curve(c.out),1.0-(c.remaining-fraction)/maxf(1.0,c.total)),color)
 		marker(project(vec(c.point)),c,eligible)
-	for unit in unit_layout():
+	var units=unit_layout()
+	for unit in units:
+		draw_caption_leader(unit)
+	for unit in units:
 		draw_unit(unit)
 	for call in sim.state.calls:
 		if call.status in ["inspection","repair"]:
 			Worksite.draw_site(self,sim.state.crews[int(call.service)],call)
+	for unit in units:
+		draw_unit_caption(unit)
 func tap(p: Vector2):
 	if overview:
 		return
@@ -370,7 +435,7 @@ func tap(p: Vector2):
 				return
 	var units=unit_layout()
 	for unit in units:
-		if unit.chip and unit.rect.has_point(p):
+		if (unit.chip and unit.rect.has_point(p)) or (not unit.chip and unit.caption_rect.has_point(p)):
 			crew_selected.emit(int(unit.crew.id))
 			return
 	for c in sim.state.calls:
