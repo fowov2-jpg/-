@@ -115,6 +115,8 @@ func start_game():
 		if is_instance_valid(view) and view.has_method("show_start_error"):
 			view.show_start_error(sim.begin_reason())
 		return
+	if not classic_map and sim.state.region==0 and sim.state.district==0:
+		sim.open_board()
 	sim.save_game()
 	dispatch_screen()
 # Test and input adapters: screen owns the dispatch interaction.
@@ -143,6 +145,8 @@ func debug_buttons_after_layout(target: Control):
 		return
 	var buttons=[]
 	collect_debug_buttons(target,buttons)
+	if target.has_method("map_targets"):
+		target.map_targets(buttons)
 	debug_ui_revision+=1
 	# Android's native logger truncates long messages. Persist the complete
 	# observed layout atomically and log only a small ready marker. No gameplay

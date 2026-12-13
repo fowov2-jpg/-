@@ -9,6 +9,7 @@ on:
       - feature/godot-dev6-crew-and-city-2026-12-12
       - feature/upravdom-career-1
       - feature/upravdom-north
+      - feature/upravdom-live-map
   workflow_dispatch:
 permissions:
   contents: read
@@ -139,7 +140,7 @@ jobs:
           test -s build/Upravdom-Godot-Test.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs build/Upravdom-Godot-Test.apk | tee build/SIGNATURE.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging build/Upravdom-Godot-Test.apk > build/APK-METADATA.txt
-          grep -F "package: name='ru.uyut.upravdom.godotpreview' versionCode='10008' versionName='1.0-north-beta.2'" build/APK-METADATA.txt
+          grep -F "package: name='ru.uyut.upravdom.godotpreview' versionCode='10009' versionName='1.0-map-beta.3'" build/APK-METADATA.txt
           grep -F "application-label:'Управдом'" build/APK-METADATA.txt
           if grep -F 'android.permission.INTERNET' build/APK-METADATA.txt; then exit 1; fi
           python3 - <<'PY'

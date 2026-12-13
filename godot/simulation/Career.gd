@@ -192,11 +192,25 @@ func focus(c):
 		state.calls.erase(c)
 		state.calls.push_front(c)
 
-func admit():
-	if state.minute>370 or state.minute<state.next_admission or state.cursor>=catalog.plan.size() or state.calls.size()>=(1 if state.day==1 else (3 if state.crews.size()>=6 else 2)):
+# Opening dispatch board. Only called when starting the new live map,
+# never when loading an existing shift. Keep the original jobs and economics.
+func open_board():
+	if state.day!=1 or state.minute!=0 or state.cursor!=1:
+		return
+	while state.cursor<catalog.plan.size():
+		var before=state.cursor
+		admit(true)
+		if before==state.cursor:
+			break
+	state.calls.sort_custom(func(a,b):return a.priority>b.priority)
+
+func admit(opening=false):
+	if state.cursor>=catalog.plan.size() or state.minute>370:
+		return
+	if not opening and (state.minute<state.next_admission or state.calls.size()>=(1 if state.day==1 else (3 if state.crews.size()>=6 else 2))):
 		return
 	var c=catalog.plan[int(state.cursor)].duplicate(true)
-	if state.minute<c.minute or state.calls.any(func(x):return x.home==c.home):
+	if (not opening and state.minute<c.minute) or state.calls.any(func(x):return x.home==c.home):
 		return
 	if not state.crews.any(func(cr):return cr.status=="idle" and cr.service==c.service and state.vehicles[int(cr.vehicle)].fuel>=c.fuel) or state.stock[int(c.service)]<c.quantity:
 		return

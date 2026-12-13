@@ -129,7 +129,9 @@ func pick(event):
 		var pt=event.position*Vector2(330,294)/frame.size
 		for i in range(shapes.size()):
 			if Geometry2D.is_point_in_polygon(pt,PackedVector2Array(shapes[i])):
-				choose.call_deferred(i)
+				var district_id=(chosen/5)*5+i
+				if district_id<districts.size():
+					choose.call_deferred(district_id)
 				break
 
 func paint(layer):

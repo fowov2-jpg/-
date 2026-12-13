@@ -42,29 +42,11 @@ func requests():
 		var box=panel(list)
 		box.add_child(label(c.title,18))
 		box.add_child(label("%s  ·  %d мин до срока" % [c.address,c.due-s.minute],13,GOLD))
-		var def=sim.catalog.scenarios[c.kind]
-		box.add_child(label(def.opening,14))
-		if c.has("reply"):
-			box.add_child(label(c.reply,14,GREEN))
-		var dialog=def.get("dialogue",{}).get(c.get("node","start"),{})
-		if c.status=="new" and not ready_to_edit:
-			for answer in dialog.get("options",[]):
-				option(box,answer.text,respond.bind(c,answer))
+		box.add_child(label(c.brief,14))
 		box.add_child(label(c.work_label,13,MUTED))
 		option(box,"Показать на карте",locate.bind(c),not ready_to_edit)
 	for r in s.results:
 		list.add_child(label(("✓ " if r.success else "× ")+r.title,14,GREEN if r.success else GOLD))
-
-func respond(c,answer):
-	c.reply=answer.get("reply","")
-	c.node=answer.get("next","end")
-	if c.node==null:
-		c.node="end"
-	if answer.get("effect") in ["access","survey"]:
-		c.work_minutes=maxi(3,c.work_minutes-2)
-	else:
-		c.damage_rate*=0.75
-	commit()
 
 func locate(c):
 	sim.focus(c)

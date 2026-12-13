@@ -324,8 +324,8 @@ else:
     prep = assigned
 dispatch = tap(prep, text='НАЧАТЬ СМЕНУ', next_screen='dispatch')
 dispatch_image = capture('04-dispatch', dispatch)
-tap(dispatch, prefix=call_title)
-incident_image = capture('05-incident')
+ticket = tap(dispatch, prefix=call_title, next_screen='dispatch')
+incident_image = capture('05-incident', ticket)
 assert incident_image != dispatch_image, 'Incident tap did not change the rendered screen'
 root.joinpath('pre-restart-system-logcat.txt').write_text(adb('logcat', '-d', '-v', 'threadtime')+'\n')
 
@@ -334,9 +334,12 @@ force_stop()
 menu = launch('06-relaunched-menu')
 restored = tap(menu, text='ПРОДОЛЖИТЬ', next_screen='dispatch')
 restored_image = capture('07-restored-dispatch', restored)
-tap(restored, prefix=call_title)
-restored_incident = capture('08-restored-incident')
+ticket = tap(restored, prefix=call_title, next_screen='dispatch')
+restored_incident = capture('08-restored-incident', ticket)
 assert restored_incident != restored_image, 'Restored incident card did not open'
+trip = tap(ticket, action='send_crew', next_screen='dispatch')
+assert not any(b['action']=='send_crew' for b in trip['buttons'])
+capture('09-en-route', trip)
 root.joinpath('post-restore-system-logcat.txt').write_text(adb('logcat', '-d', '-v', 'threadtime')+'\n')
 
 result = {

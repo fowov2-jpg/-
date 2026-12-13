@@ -23,7 +23,28 @@ func run():
 	await click_button("Начать смену")
 	await capture("04-north")
 	var s=game.sim.state
+	var endpoints=[]
+	var samples=0
+	for home in game.sim.group().ids:
+		var path=game.city.route(home)
+		var end=path.get_point_position(path.point_count-1)
+		check(not endpoints.has(end),"Duplicated curb stop")
+		endpoints.append(end)
+		for p in path.get_baked_points():
+			var distance=INF
+			for e in game.city.EDGES:
+				var a=game.city.JUNCTIONS[e[0]]
+				var b=game.city.JUNCTIONS[e[1]]
+				distance=minf(distance,p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b)))
+			if distance>14:
+				check(false,"Off road "+str(p))
+				break
+			samples+=1
+	print("Road samples ",samples," stops ",endpoints.size())
 	var c=s.calls[0]
+	check(s.calls.size()==3,"Expected 3 jobs")
+	check(c.kind=="leak","Priority order")
+	var original=game.city
 	var pos=game.city.global_position+game.city.marker(c)
 	await click_at(pos)
 	check(game.view.ticket,"North map pin did not open ticket")
@@ -38,15 +59,30 @@ func run():
 		game.sim.tick()
 	game.view.refresh()
 	await capture("06-trip")
-	for n in range(150):
-		if s.cursor>=2:
-			break
-		game.sim.tick()
-	game.view.refresh()
-	await settle()
-	check(s.calls.size()==1 and s.calls[0].kind=="leak","Missing second incident")
-	await click_at(game.city.global_position+game.city.marker(s.calls[0]))
+	check(game.city==original,"Map replaced")
+	var second=s.calls[1]
+	await click_at(game.city.global_position+game.city.marker(second))
+	check(game.view.ticket and s.calls[0].id==second.id,"Second marker failed")
 	await capture("07-leak")
-	check(game.view.ticket,"Second marker failed")
+	await click_at(game.view.action.get_global_rect().get_center())
+	game.view.set_speed(0)
+	check(second.status=="travel","Second dispatch failed")
+	var third=s.calls.filter(func(job):return job.status=="new")[0]
+	await click_at(game.city.global_position+game.city.marker(third))
+	check(game.view.ticket,"Third marker failed")
+	await click_at(game.view.action.get_global_rect().get_center())
+	game.view.set_speed(0)
+	check(third.status=="travel","Third dispatch failed")
+	check(game.sim.save_game() and game.sim.restore(),"Cannot restore three simultaneous trips")
+	game.dispatch_screen()
+	await settle()
+	for minute in range(50):
+		game.sim.tick()
+		game.view.refresh()
+	check(game.sim.state.calls.is_empty() and game.sim.state.results.size()==3,"Repairs incomplete")
+	check(game.sim.state.crews.all(func(cr):return cr.status=="idle"),"Crews did not return")
+	await settle()
+	await click_at(game.view.strip.get_global_rect().get_center())
+	check(game.screen_name=="report","Could not finish day")
 	print("NORTH FLOW ",failures.size()," failures")
 	quit(0 if failures.is_empty() else 1)
